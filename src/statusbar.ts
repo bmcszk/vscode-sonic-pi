@@ -126,6 +126,13 @@ export class SonicPiStatusBar {
 			return
 		}
 		this.linkItem.text = label
+		// Tooltip explains the tempo truth: when both tempos differ, the session tempo
+		// is what playing numeric use_bpm code follows; only use_bpm :link code follows Link.
+		if (this.linkBpm !== undefined && this.sessionBpm !== undefined && this.linkBpm !== this.sessionBpm) {
+			this.linkItem.tooltip = `Sonic Pi tempo: playing code holds use_bpm ${this.sessionBpm} — only use_bpm :link code follows Link (${this.linkBpm} bpm)`
+		} else {
+			this.linkItem.tooltip = undefined
+		}
 		this.linkItem.show()
 	}
 
