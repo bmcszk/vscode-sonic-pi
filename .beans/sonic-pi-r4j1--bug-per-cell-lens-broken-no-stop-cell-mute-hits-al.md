@@ -1,11 +1,11 @@
 ---
 # sonic-pi-r4j1
 title: 'Bug: per-cell lens broken - no Stop cell, Mute hits all cells, labels say Mute/Unmute not cell-scoped'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:15Z
-updated_at: 2026-11-20T22:06:29Z
+updated_at: 2026-11-20T22:47:41Z
 parent: sonic-pi-mei4
 ---
 
@@ -75,3 +75,14 @@ exercised. New tests must assert the whole-file path.
 - [ ] No path from a lens mute click can reach main.ts:972 stopAllJobs (wire ledger assertion)
 - [ ] Labels read Mute cell / Unmute cell / Stop cell, asserted against a non-empty lens set
 - [ ] npm test + integration green; budgets; zero suppressions
+
+## Proof of Work
+
+- Red-first: two new suites (test/unit/codelens-whole-file-eval.test.js, test/unit/stopcell-eval-workspace.test.js) exercise the REAL whole-file 'eval' workspace path; against the pre-fix code the stop lens never appeared and mute sent /stop-all-jobs (reproduced by the triage worker against the real Main).
+- Wire asserts (post-fix, observed): 'stopCell with eval-mapped workspace sends stop-job not stop-all-jobs'; fallback survives only for unknown/finished cells.
+- Labels verified in src/codelenses.ts: 'Mute cell' / 'Unmute cell' / 'Stop cell'.
+- Gates on the merged dev4 tip: node test/run-unit.js = 56 suites passed; npx tsc clean; npm run lint + format:check clean; npm run test:integration exit 0 (43 passing after the label rows were updated in the two integration suites).
+- Budgets: src/source-runner/main.ts 1000/1000; all functions <100 lines; zero suppressions.
+- Commit ddba048 (code) + 7fb2fc2 (integration label follow-up).
+
+Residual: the dead worker's unfinished second implementation in the main worktree was discarded (the committed dock-based fix is the verified one).

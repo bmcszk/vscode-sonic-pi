@@ -1,11 +1,11 @@
 ---
 # sonic-pi-d3a6
 title: 'Bug: changing bpm in the status bar does nothing when playing a file with use_bpm'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:26Z
-updated_at: 2026-11-20T22:06:29Z
+updated_at: 2026-11-20T22:47:41Z
 parent: sonic-pi-mei4
 ---
 
@@ -66,3 +66,13 @@ and needs a live experiment before shipping anything.
 - [ ] Single-tempo case unchanged: only /use-bpm 90 -> one number, no false Link claim
 - [ ] Input-box prefill unchanged (getCurrentBpm same value; integration suite untouched)
 - [ ] main.ts:886-899 comment cites runtime.rb:115-117/310-317 + core.rb:3993-4010; npm test green, zero suppressions
+
+## Proof of Work
+
+- Verdict per triage: NOT a wire bug - upstream Link-vs-use_bpm semantics; fixed honestly per Option B.
+- Wire regression pin (observed): test/unit/link-status.test.js 'setLinkBpm sends a silent no-replace run and never stops the session' - one /run-code [token, set_link_bpm! N, link-bpm-set, 1], zero /stop-all-jobs.
+- Dual-tempo label verified: formatTempoLabel({linkBpm:122.5, sessionBpm:120, peers:3}) -> '$(watch) 120 bpm · link 122.5 · ⇄3' (rendered both, tooltip names the use_bpm fact).
+- Gates on the merged dev4 tip: node test/run-unit.js = 56 suites passed; npx tsc clean; lint + format clean; npm run test:integration exit 0 (43 passing, including the updated dual-tempo assertion in server-lifecycle).
+- Commit d32bcec (code) + 7fb2fc2 (integration label follow-up).
+
+Residual: whether a run can ever retune numeric-use_bpm loops stays unproven (needs a live experiment); the label states the fact, not a promise.

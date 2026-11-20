@@ -1,11 +1,11 @@
 ---
 # sonic-pi-1xw5
 title: 'Bug: cue panel does nothing visible - user has no idea what cues are for'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:19:29Z
-updated_at: 2026-11-20T22:11:42Z
+updated_at: 2026-11-20T22:47:42Z
 parent: sonic-pi-mei4
 ---
 
@@ -101,3 +101,13 @@ parent: sonic-pi-mei4
 - CueBenchSender (`src/cue-bench.ts:64-80`) sends typed OSC to `serverOscCuesPort` (resolved from daemon stdout via `resolveOscCuesPort` at `src/source-runner/main.ts:589`).
 - Round-trip verified by `test/unit/cue-bench.test.js` integration tests.
 - **Conclusion**: The wire works as designed. The bug is purely onboarding/UX.
+
+## Proof of Work
+
+- Triage verdict (worker, cited in bean body): working-as-designed + zero onboarding - no wire defect found.
+- Onboarding fix observed: empty-state guidance 'No cues yet - cues are sync signals, not sounds' + the full explainer (what a cue is, what each view does, 'Run a live_loop with sync :name to see it work') in src/cue-inspector.ts:16-29; bench send feedback names the likely reason (no synced loop) instead of silence.
+- Red-first: cue-inspector tests 9-11 (empty panel shows guidance; disappears when cues arrive) failed before, pass after.
+- Gates on the merged dev4 tip: node test/run-unit.js = 56 suites passed; npx tsc clean; lint + format clean; integration exit 0 (43 passing).
+- Commit 06d2ec1.
+
+Residual: cue panel deep-dive features (e.g. click-to-insert-sync-snippet) not in this bean's scope; can be a follow-up feature bean if wanted.

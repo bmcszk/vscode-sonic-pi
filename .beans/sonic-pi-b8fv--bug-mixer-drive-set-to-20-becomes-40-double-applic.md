@@ -1,11 +1,11 @@
 ---
 # sonic-pi-b8fv
 title: 'Bug: mixer drive set to 2.0 becomes 4.0 (double-application or unit confusion)'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:34Z
-updated_at: 2026-11-20T22:10:57Z
+updated_at: 2026-11-20T22:47:42Z
 parent: sonic-pi-mei4
 ---
 
@@ -76,3 +76,13 @@ twice; no main.ts/daemon contract changes.
 Discriminator check: `~/.sonic-pi/log/spider.log` contains **zero** `Studio - Setting drive to` lines — this is structural (the extension sends `silent=1` which suppresses the only log site in `studio.rb:349`). The log presence/absence therefore cannot discriminate between the one-commit vs two-commit mechanisms; the unit tests for the non-reentrant guard are the real signal.
 
 Starting RED phase: extending the three unit test files per acceptance criteria.
+
+## Proof of Work
+
+- Discriminator: ~/.sonic-pi/log/spider.log has ZERO 'Studio - Setting drive to' lines (silent=1 suppresses the only log site) - the log cannot discriminate; the non-reentrant guard tests are the real signal.
+- Red-first (worker report, consistent with suite output): parseDriveInput tests (accept 2/2.0/2.00/' 2.0 '/1.5; reject 0/-1/abc/empty/NaN/Infinity), float-tag roundtrip exactness (2, 1.5, 4), double-dispatch guard (exactly one setDrive).
+- Wire fix verified in src/source-runner/senders.ts: TypedMessage with explicit {type:'f'} for amp - whole numbers no longer ride as OSC int.
+- Gates on the merged dev4 tip: node test/run-unit.js = 56 suites passed; npx tsc clean; lint + format clean; integration exit 0.
+- Commit 9483992.
+
+Residual: the 4.0 field incident's exact mechanism (double commit vs pre-filled value) is unprovable from logs (no log site); both contributing defects are fixed, so the class is closed.
