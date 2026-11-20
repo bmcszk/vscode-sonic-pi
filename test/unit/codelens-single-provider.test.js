@@ -136,8 +136,8 @@ const tests = {
 			'$(stop) Stop',
 			'$(play) Run cell',
 			'$(play) Run cell',
-			'$(debug-pause) Mute',
-			'$(debug-pause) Mute',
+			'$(debug-pause) Mute cell',
+			'$(debug-pause) Mute cell',
 		])
 	},
 
@@ -149,7 +149,7 @@ const tests = {
 		provider.mute('file://0:' + FIRST_BLOCK_TEXT, FIRST_BLOCK_TEXT)
 
 		// then: that block's single mute row reads Unmute
-		assert.deepStrictEqual(titles(provider).slice(4), ['$(play) Unmute', '$(debug-pause) Mute'])
+		assert.deepStrictEqual(titles(provider).slice(4), ['$(play) Unmute cell', '$(debug-pause) Mute cell'])
 	},
 }
 

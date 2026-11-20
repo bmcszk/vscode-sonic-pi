@@ -75,7 +75,7 @@ function muteLenses(text: string): vscode.CodeLens[] {
 		const muted = muteRegistry.isMuted(cellKey)
 		return codeLens(
 			block.line,
-			muted ? '$(play) Unmute' : '$(debug-pause) Mute',
+			muted ? '$(play) Unmute cell' : '$(debug-pause) Mute cell',
 			muted ? UNMUTE_COMMAND : MUTE_COMMAND,
 			[cellKey, block.text],
 		)
@@ -141,12 +141,16 @@ const emptyLiveRuns: LiveRunLookup = {
 }
 
 // The blocks a user can run on their own: a single-block document is the file lens's job.
-function cellBlocksOf(text: string): SonicPiBlock[] {
+export function cellBlocksOf(text: string): SonicPiBlock[] {
 	const blocks = blocksOf(text)
 	if (blocks.length < 2) {
 		return []
 	}
 	return blocks.filter((block) => hasPlayableLine(block.text) && !isAssignmentOnly(block.text))
+}
+
+export function getPlayableCellKeys(text: string): string[] {
+	return cellBlocksOf(text).map((block) => cellKeyFor(block.line, block.text))
 }
 
 function hasPlayableLine(blockText: string): boolean {

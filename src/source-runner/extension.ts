@@ -35,7 +35,7 @@ import { Config } from './config'
 import { computeBeautifyEdit } from '../beautify'
 import { FlashPaint, flashPaintFor, notebookFlashMap } from '../cell-flash-map'
 import { FlashDocks } from '../flash-docks'
-import { cellKeyFor } from '../codelenses'
+import { cellKeyFor, getPlayableCellKeys } from '../codelenses'
 import { PlayingLineHighlighter } from '../playing-lines'
 import { SonicPiStatusBar } from '../statusbar'
 import { LspDiagnosticsController } from '../lsp/diagnostics'
@@ -81,6 +81,15 @@ const liveRuns = new LiveRuns()
 // its block's key as that workspace - that is how a run maps back to the block that plays it.
 const trackLiveRuns = (run: Main) =>
 	run.onWorkspaceStarted.event(({ jobId, workspace }) => {
+		if (workspace === 'eval') {
+			// Whole-file run: map 'eval' to all playable block keys of the docked document
+			const text = flashDocks.textOf('eval')
+			if (text) {
+				for (const cellKey of getPlayableCellKeys(text)) {
+					liveRuns.runStarted(jobId, cellKey)
+				}
+			}
+		}
 		for (const cellKey of workspace.split('|')) {
 			liveRuns.runStarted(jobId, cellKey)
 		}
@@ -114,10 +123,15 @@ const frontSonicPiDocument = (): string | undefined => {
 	return document && isFlashableDocument(document) ? document.uri.toString() : undefined
 }
 
+const frontSonicPiDocumentText = (): string | undefined => {
+	const document = vscode.window.activeTextEditor?.document
+	return document && isFlashableDocument(document) ? document.getText() : undefined
+}
+
 // A file run carries no workspace of its own - the daemon reports it under 'eval'. The dock
 // remembers the document whose editor was in front when the run was sent, so its flashes paint
 // there even after the focus moved to a panel or another tab.
-const flashDocks = new FlashDocks(frontSonicPiDocument)
+const flashDocks = new FlashDocks(frontSonicPiDocument, frontSonicPiDocumentText)
 
 // The flash target of a run: a notebook run's joined-script line resolves to its cell, a file run
 // reports file-absolute lines of the document its dock names.
