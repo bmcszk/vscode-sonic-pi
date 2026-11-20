@@ -35,11 +35,11 @@ suite('Editor controls', () => {
 			titles.filter((title) => title !== '$(play) Run' && title !== '$(stop) Stop'),
 			[
 				'$(play) Run cell',
-				'$(debug-pause) Mute',
+				'$(debug-pause) Mute cell',
 				'$(play) Run cell',
-				'$(debug-pause) Mute',
+				'$(debug-pause) Mute cell',
 				'$(sync) Load def',
-				'$(debug-pause) Mute',
+				'$(debug-pause) Mute cell',
 			],
 		)
 
@@ -260,7 +260,7 @@ suite('Editor controls', () => {
 			)
 			const muteLens = lenses.find((lens) => lens.command.command === MUTE)
 			assert.ok(muteLens, 'the playable block offers a Mute lens')
-			assert.strictEqual(muteLens.command.title, '$(debug-pause) Mute')
+			assert.strictEqual(muteLens.command.title, '$(debug-pause) Mute cell')
 
 			const runMark = host.mark()
 			await vscode.commands.executeCommand(RUN_TEXT, 'live_loop :drums do\n  play :c4\nend', 0)
@@ -270,7 +270,10 @@ suite('Editor controls', () => {
 			// the entry, or the mute races ahead and falls back to stop-all.
 			const runnerForJobs = host.extensionModule('source-runner/extension.js')
 			await host.waitUntil(
-				() => runnerForJobs.liveRunsForTest().hasCellKey('file://0:live_loop :drums do\n  play :c4\nend'),
+				() =>
+					runnerForJobs
+						.liveRunsForTest()
+						.hasCellKey('file://0:live_loop :drums do\n  play :c4\nend'),
 				'the extension to track the run',
 			)
 			const cellKey = codeLensModule.cellKeyFor(0, 'live_loop :drums do\n  play :c4\nend')

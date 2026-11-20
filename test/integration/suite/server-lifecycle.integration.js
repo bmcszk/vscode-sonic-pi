@@ -86,7 +86,11 @@ suite('Server lifecycle', () => {
 	test('requestAudioDevices reaches the daemon as /daemon/audio/request-devices and the picker shows the pushed devices', async () => {
 		const mark = host.mark()
 		host.extensionModule('source-runner/extension.js').requestAudioDevices()
-		await host.waitForMessage('/daemon/audio/request-devices', mark, (message) => message.args.length === 1)
+		await host.waitForMessage(
+			'/daemon/audio/request-devices',
+			mark,
+			(message) => message.args.length === 1,
+		)
 	})
 
 	test('the tempo item stays hidden until the daemon reports a tempo, then follows both tempo pushes', async () => {
@@ -108,9 +112,13 @@ suite('Server lifecycle', () => {
 		await host.sendControl('link-bpm', ['122.5'])
 		await host.sendControl('link-peers', ['3'])
 
-		// then
+		// then: both tempos are known and differ - the label names the session tempo (what
+		// use_bpm code follows) AND the Link tempo the set commands drive
 		await host.waitUntil(
-			() => linkItem.text.includes('122.5 bpm') && linkItem.text.includes('⇄3'),
+			() =>
+				linkItem.text.includes('120 bpm') &&
+				linkItem.text.includes('link 122.5') &&
+				linkItem.text.includes('⇄3'),
 			'the item to follow the pushed link tempo and peer count',
 		)
 
