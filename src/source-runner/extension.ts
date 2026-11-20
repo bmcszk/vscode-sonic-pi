@@ -43,8 +43,8 @@ import { ensureLspClient, onLspClientReady } from '../lsp/shared-client'
 import { shouldStopServerOnLastEditorClose } from '../editor-close'
 import { MuteRegistry } from '../loop-mute'
 import { LiveRuns } from '../live-runs'
-import { CueStore } from '../cue-store'
-import { CueInspector } from '../cue-inspector'
+import { CueStore, Cue } from '../cue-store'
+import { CueInspector, EMPTY_STATE } from '../cue-inspector'
 import { linkBpmInputValue } from '../link-label'
 import { runDevicePicker, DeviceNames } from '../audio-device-picker'
 import { runGamepadPicker, runMidiPortPicker } from '../device-ports'
@@ -618,13 +618,14 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 	// Palette command: insert sync :address at cursor
 	context.subscriptions.push(
 		vscode.commands.registerCommand('vscode-sonic-pi.cueInsertSync', async () => {
-			const cues = cueInspector.getChildren()
-			if (cues.length === 0) {
+			const elements = cueInspector.getChildren()
+			const realCues = elements.filter((e): e is Cue => e !== EMPTY_STATE)
+			if (realCues.length === 0) {
 				void vscode.window.showInformationMessage('No cues to insert')
 				return
 			}
 			// Pick the most recent cue (first in the list is newest)
-			const cue = cues[0]
+			const cue = realCues[0]
 			await cueInspector.insertSync(cue)
 		}),
 	)
@@ -668,7 +669,10 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 			const args = argsInput ? argsInput.trim().split(/\s+/) : []
 			try {
 				await sendTestCue(address, args)
-				void vscode.window.showInformationMessage(`Sent test cue: ${address} ${args.join(' ')}`)
+				const shortAddr = address.startsWith('/') ? address.slice(1) : address
+				void vscode.window.showInformationMessage(
+					`Sent cue "${shortAddr}" — to hear it, run a live_loop with \`sync :${shortAddr}\``,
+				)
 			} catch (error) {
 				void vscode.window.showErrorMessage(
 					`Failed to send test cue: ${error instanceof Error ? error.message : String(error)}`,
