@@ -31,7 +31,15 @@ import { OscSender } from './oscsender'
 import { CueBenchSender } from '../cue-bench'
 import { parseDaemonStdout, resolveOscCuesPort } from './daemonstdout'
 import { Config } from './config'
-import { findRunningSpiderServer, SpiderPorts, takeOverRoute, DaemonExitRoute } from '../attach'
+import {
+	findRunningSpiderServer,
+	probeRoute,
+	probeSpider,
+	SpiderPorts,
+	SpiderProbe,
+	takeOverRoute,
+	DaemonExitRoute,
+} from '../attach'
 import { classifyReplyPortHolder, holderSubject } from '../port-holder'
 import { shouldAutoStartGamepad, shouldAutoStartMidi } from '../midi'
 import { Range, TextEditor, window } from 'vscode'
@@ -151,6 +159,8 @@ export class Main {
 	// One-shot: the next startServer must skip the attach scanner. While the killed daemon
 	// dies the scanner still sees it, and attaching routes plays to a corpse.
 	forceManagedBootOnce = false
+	// The adoption probe's answer port, held until startServer claims the reply port.
+	private probedReplyPort: number | undefined
 
 	// Timestamp of the last 'connection lost' notification, to debounce
 	// the burst of reconnect lines the daemon prints per audio outage.
@@ -160,6 +170,16 @@ export class Main {
 	guiUuid!: number
 	config!: Config
 	spiderServerScanner: () => SpiderPorts | undefined = findRunningSpiderServer
+	// The adoption probe: hears /version on the route before the window claims it (tests stub it).
+	spiderProber: (spider: SpiderProbe) => Promise<{ answered: boolean; probePort: number }> = probeSpider
+	// The booter log's text (os.homedir() in production; tests hand it in).
+	daemonRouteLog: () => string = () => {
+		try {
+			return fs.readFileSync(this.daemonLogPath(), 'utf8')
+		} catch {
+			return ''
+		}
+	}
 
 	errorHighlightDecorationType = vscode.window.createTextEditorDecorationType({
 		border: '2px solid red',
@@ -348,7 +368,9 @@ export class Main {
 			this.startKeepAlive()
 		}
 		this.setupOscReceiver()
-		this.onServerState.fire('running')
+		this.maybeFireRunning(this.probedReplyPort)
+		// Read once, then dropped: the next adoption probes on a fresh port.
+		this.probedReplyPort = undefined
 	}
 
 	// Business order: attach to a user-run Sonic Pi when allowed, otherwise boot our own daemon
@@ -358,19 +380,57 @@ export class Main {
 		const mode = forceManaged ? 'managed' : this.config.connectionMode()
 		if (mode !== 'managed') {
 			const ports = this.spiderServerScanner()
-			if (ports) {
-				this.logOutput.appendLine(
-					`Attaching to running Sonic Pi server (ports ${ports.sendToServerPort}/${ports.listenFromServerPort})`,
-				)
-				this.applySpiderPorts(ports)
+			if (!ports) {
+				if (mode === 'attach') {
+					throw new Error('No Sonic Pi server found in /proc (connectionMode: attach)')
+				}
+				// Stay synchronous: callers emit the daemon's stdout right after startServer's sync prefix.
+				this.logOutput.appendLine('No running Sonic Pi server found, falling back to managed daemon')
+				await this.startRubyServer()
 				return
 			}
-			if (mode === 'attach') {
-				throw new Error('No running Sonic Pi server found in /proc (connectionMode: attach)')
-			}
-			this.logOutput.appendLine('No running Sonic Pi server found, falling back to managed daemon')
+			const refusal = await this.adoptRunningServer(ports)
+			if (!refusal) return
+			if (mode === 'attach') throw new Error(refusal)
+			this.logOutput.appendLine('No live Sonic Pi server found, falling back to managed daemon')
 		}
 		await this.startRubyServer()
+	}
+
+	// The /proc scan reports a cmdline, not a live server. Only a route whose spider answers
+	// /version is adopted; anything else is a corpse. undefined = adopted, else refusal reason.
+	private async adoptRunningServer(ports: SpiderPorts): Promise<string | undefined> {
+		const route = probeRoute(ports, this.daemonRouteLog())
+		const { answered, probePort } = await this.spiderProber({
+			sendPort: ports.sendToServerPort,
+			replyPort: ports.listenFromServerPort,
+			token: ports.token,
+		})
+		this.probedReplyPort = probePort
+		if (!answered) {
+			const refusal =
+				`The Sonic Pi server in /proc (ports ${ports.sendToServerPort}/${ports.listenFromServerPort}) ` +
+				`is not answering /version on its reply port ${ports.listenFromServerPort}: its daemon is gone`
+			this.logOutput.appendLine(refusal + '. Not adopting it.')
+			return refusal
+		}
+		this.logOutput.appendLine(
+			`Attaching to running Sonic Pi server (ports ${ports.sendToServerPort}/${ports.listenFromServerPort})`,
+		)
+		this.applySpiderPorts(ports)
+		if (route) {
+			this.daemonPort = route.daemonPort
+			this.log(`Adopted the running Sonic Pi daemon: keep-alive goes to its port ${route.daemonPort}`)
+			return undefined
+		}
+		this.log(
+			route === undefined
+				? 'Adopted the running Sonic Pi app, but its booter log carried no daemon port for this ' +
+						'boot: no keep-alive will be sent and its kill switch may stop the audio.'
+				: 'Adopted the running Sonic Pi app, but no daemon port is known: ' +
+						'no keep-alive will be sent and its kill switch may stop the audio.',
+		)
+		return undefined
 	}
 
 	applySpiderPorts(ports: SpiderPorts) {
@@ -382,19 +442,6 @@ export class Main {
 		if (this.serverOscCuesPort > 0) {
 			this.cueBenchSender = new CueBenchSender(this.serverOscCuesPort)
 		}
-		// An adopted daemon has no child process here, so the booter log is the only place its
-		// keep-alive port can come from. Without it no keep-alive is sent and the daemon's kill
-		// switch stops the audio of a playing set a hundred seconds after attaching.
-		const route = this.daemonExitRoute()
-		if (route) {
-			this.daemonPort = route.daemonPort
-			this.log(`Adopted the running Sonic Pi daemon: keep-alive goes to its port ${route.daemonPort}`)
-			return
-		}
-		this.log(
-			'Adopted the running Sonic Pi app, but its booter log carries no daemon port: ' +
-				'no keep-alive will be sent and its kill switch may stop the audio.',
-		)
 	}
 
 	log(str: string) {
@@ -441,22 +488,6 @@ export class Main {
 		this.sendDaemonAudio('/daemon/audio/reopen-device')
 	}
 
-	// The daemon forwards the engine's device pushes to gui-listen (daemon.rb device
-	// forwarding). Payloads are flat arrays; non-strings (a stray leading number in
-	// /supersonic/input-devices) are filtered so consumers only see display names.
-	fireSupersonicDevices(address: string, args: OscArg[]) {
-		if (address === '/supersonic/device-table') {
-			this.lastDeviceTable = args
-		}
-		const kind =
-			address === '/supersonic/devices'
-				? 'output'
-				: address === '/supersonic/input-devices'
-					? 'input'
-					: 'table'
-		this.onSupersonicDevices.fire({ kind, names: args.filter((a) => typeof a === 'string') })
-	}
-
 	startKeepAlive() {
 		this.clearKeepAlive()
 		this.keepAliveFailures = 0
@@ -474,12 +505,8 @@ export class Main {
 		)
 	}
 
-	// The daemon is gone (kill switch, crash, machine sleep). Without this the window keeps
-	// claiming a live server and every later play lands on a dead port: silently lost, empty
-	// log channel (user report: 'plays do nothing, no logs'). Reset so the next play takes
-	// the cold path: the server-alive claim drops, scanner finds nothing, managed boot
-	// brings a fresh daemon up. No auto-reboot here: a daemon that dies repeatedly must not
-	// become a boot loop in the background.
+	// Daemon gone (kill switch/crash/sleep): drop the alive claim so the next play takes the
+	// cold path. No auto-reboot: a repeatedly dying daemon must not become a boot loop.
 	private daemonDied() {
 		if (!this.serverStarted && !this.keepAliveTimer) {
 			return
@@ -489,6 +516,22 @@ export class Main {
 		this.liveJobs.clear()
 		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
 		this.log('Lost contact with the Sonic Pi daemon - the next play boots a fresh server.')
+		// The item's server state is the only thing telling a user the mixer is live: a dead
+		// daemon left claiming 'running' keeps a volume control that writes to a corpse.
+		if (this.consumeShutdownReport()) this.onServerState.fire('stopped')
+	}
+
+	// The session's own reply port is bound: a warm-up /version must not take it back.
+	private maybeFireRunning(replyPort: number | undefined) {
+		const claimedBySession = replyPort !== undefined && replyPort === this.guiListenToServerPort
+		if (claimedBySession || this.receiving) {
+			this.onServerState.fire('running')
+			return
+		}
+		this.log(
+			`The Sonic Pi server is up, but reply port ${this.guiListenToServerPort} is held by another ` +
+				'program: no run logs in this window until it frees the port.',
+		)
 	}
 
 	private clearKeepAlive(): boolean {
@@ -523,9 +566,8 @@ export class Main {
 		const args: string[] = [this.daemonLauncherPath] // No need for launch args on the new daemon script
 
 		return new Promise<void>((resolve, reject) => {
-			// detached + unref: the daemon outlives window reloads. A reloading window
-			// stops pinging keep-alive, but a re-activating host adopts the still-running
-			// server through the attach path instead of booting a competing generation.
+			// detached + unref: the daemon outlives reloads; a re-activating host adopts
+			// it instead of booting a competing generation.
 			const ruby_server = child_process.spawn(this.rubyPath, args, {
 				detached: true,
 				stdio: ['ignore', 'pipe', 'pipe'],
@@ -555,10 +597,6 @@ export class Main {
 				}
 
 				resolve() // Assume stuff is ok instantly....
-
-				//if (data.toString().match(/.*Sonic Pi Server successfully booted.*/)) { // TODO: Fix mixer setting stuff
-				//	this.updateMixerSettings()
-				//}
 			})
 
 			ruby_server.stderr.on('data', (data: Buffer) => {
@@ -621,9 +659,8 @@ export class Main {
 		this.logOutput.appendLine('Sonic Pi server stopped (last Sonic Pi editor closed)')
 	}
 
-	// The daemon this window owned is gone: re-arm the send queue (a resolved one would keep
-	// shipping runs to the dead port), clear the per-generation flags, and report the transition
-	// once - the daemon's own /exited push may already have reported it.
+	// Re-arm the send queue, clear per-generation flags; the transition is reported once
+	// (the daemon's own /exited push may have claimed it).
 	private reportDaemonRetired(): void {
 		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
 		this.midiAutoStartSent = false
@@ -632,18 +669,15 @@ export class Main {
 		if (this.consumeShutdownReport()) this.onServerState.fire('stopped')
 	}
 
-	// A managed daemon leaves on its own terms: /exit(token) runs __exit, so the scheduler stops
-	// the jobs and their ensure blocks run (no clipped tails), then the at_exit pushes /exited.
-	// SIGTERM is the fallback: spider has no trap, so a daemon that never leaves would hang.
+	// /exit(token) -> __exit: scheduler-clean teardown; SIGTERM is the fallback
+	// (spider has no trap).
 	private async shutdownManagedDaemon(): Promise<void> {
 		const daemon = this.daemonProcess
 		if (!daemon) return
 		this.daemonExitRequested = true
 		this.shutdownReported = false
-		// /exit rides the OLD (resolved) queue: it is the last traffic the dying generation
-		// must actually receive. Re-arm BEFORE the wait - during the graceful window the old
-		// sender would deliver new traffic to the dead port (the notebook suites' lost
-		// /run-codes); the fresh promise holds runs until the next boot resolves it.
+		// /exit rides the OLD queue; the queue re-arms BEFORE the wait so mid-wait runs queue
+		// for the next generation instead of landing on the dying sender.
 		senders.exitGracefully(this.senderContext())
 		this.reportDaemonRetired()
 		this.daemonProcess = undefined
@@ -689,9 +723,7 @@ export class Main {
 		})
 	}
 
-	// Another window won the reply-port bind. Take the daemon over for this window: ask its
-	// daemon to exit cleanly (audio server included) and boot a fresh one here. Use the
-	// daemon's own port+token; both live in the daemon booter's log when not managed here.
+	// Another window won the reply-port bind. Take the daemon over for this window: ask its daemon to exit cleanly (audio server included) and boot a fresh one here. Use the daemon's own port+token; both live in the daemon booter's log when not managed here.
 	async takeOverConnection(): Promise<boolean> {
 		const route = this.daemonExitRoute()
 		if (!route) {
@@ -702,10 +734,7 @@ export class Main {
 		this.logOutput.appendLine(
 			'Taking over the Sonic Pi server: asked the daemon in another window to exit (token-matched /daemon/exit).',
 		)
-		// The old bindings die with the daemon. startServer() sees serverStarted=true from
-		// the attach that preceded this, so reset the ownership state first: flag down,
-		// send queue re-armed (a resolved sender would keep shipping to dead ports), then
-		// boot a fresh generation owned by this window.
+		// The old bindings die with the daemon. startServer() sees serverStarted=true from the attach that preceded this, so reset the ownership state first: flag down, send queue re-armed (a resolved sender would keep shipping to dead ports), then boot a fresh generation owned by this window.
 		this.serverStarted = false
 		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
 		this.daemonPort = -1
@@ -726,16 +755,7 @@ export class Main {
 		if (this.daemonPort !== -1 && this.guiUuid !== -1) {
 			return { daemonPort: this.daemonPort, token: this.guiUuid }
 		}
-		try {
-			const bootLog = fs.readFileSync(this.daemonLogPath(), 'utf8')
-			const route = takeOverRoute(bootLog)
-			if (route) {
-				return route
-			}
-		} catch {
-			return undefined
-		}
-		return undefined
+		return takeOverRoute(this.daemonRouteLog())
 	}
 
 	// The daemon booter's shared log under the user's home (paths.rb's log dir).
@@ -776,18 +796,14 @@ export class Main {
 		opts: { replaceSession?: boolean; silent?: boolean } = {},
 	) {
 		const replaceSession = opts.replaceSession !== false
-		// The offset is the editor line the code starts on, and 0 when the whole buffer goes out.
-		// The safe-mode prefix is compensated by the runtime's firstline, so the padding lands
-		// one-to-one on the editor lines.
+		// The offset is the editor line the code starts on, and 0 when the whole buffer goes out. The safe-mode prefix is compensated by the runtime's firstline, so the padding lands one-to-one on the editor lines.
 		if (offset > 0) {
 			code = '#\n'.repeat(offset) + code
 		}
 		if (this.config.logClearOnRun()) {
 			this.logOutput.clear()
 		}
-		// Per-cell mental model: a play replaces the session's sound (matching the Sonic Pi
-		// app's Run button). testReplacesSession=false keeps Sonic Pi's stack-and-layer
-		// semantics for users who want overlapping runs.
+		// Per-cell mental model: a play replaces the session's sound (matching the Sonic Pi app's Run button). testReplacesSession=false keeps Sonic Pi's stack-and-layer semantics for users who want overlapping runs.
 		if (replaceSession && this.config.runReplacesSession()) {
 			this.stopAllJobs()
 		}
@@ -797,11 +813,7 @@ export class Main {
 		code = utf8.encode(code)
 		this.startDeviceCuesFor(code)
 		this.clearErrorHighlight()
-		// The workspace argument rides the run through the daemon and comes back on
-		// /run/started, which is how a job id maps back to the cells that own it.
-		// Omitted entirely for plain editor runs (the daemon defaults the workspace).
-		// A 4th /run-code arg of 1 asks the daemon to run silently (no log/flash echo) - it is
-		// only honored when a workspace argument is also present.
+		// The workspace argument rides the run through the daemon and comes back on /run/started, which is how a job id maps back to the cells that own it. Omitted entirely for plain editor runs (the daemon defaults the workspace). A 4th /run-code arg of 1 asks the daemon to run silently (no log/flash echo) - it is only honored when a workspace argument is also present.
 		const message =
 			cells.length > 0
 				? new OSC.Message(
@@ -815,12 +827,7 @@ export class Main {
 		this.sendOsc(message)
 	}
 
-	// Beautify the given buffer via the daemon (GUI Align parity). Sends /buffer-beautify
-	// with (token, buffer id, code, cursor line, cursor index, first_line) exactly as the
-	// daemon's add_method handler expects (spider-server.rb:447) and resolves with the
-	// aligned text and server-adjusted cursor from the /buffer/replace reply. The buffer
-	// is registered first with /save-buffer so the daemon knows its id, mirroring the Qt
-	// GUI's save-and-run buffer handling. Rejects if no reply arrives.
+	// Beautify the given buffer via the daemon (GUI Align parity). Sends /buffer-beautify with (token, buffer id, code, cursor line, cursor index, first_line) exactly as the daemon's add_method handler expects (spider-server.rb:447) and resolves with the aligned text and server-adjusted cursor from the /buffer/replace reply. The buffer is registered first with /save-buffer so the daemon knows its id, mirroring the Qt GUI's save-and-run buffer handling. Rejects if no reply arrives.
 	beautify(
 		bufferId: string,
 		code: string,
@@ -876,9 +883,8 @@ export class Main {
 		return new Range(editor.selection.anchor, editor.selection.active)
 	}
 
-	// set_link_bpm! only touches Link's tempo: the run must NOT replace the session. The
-	// daemon honors the silent flag (args[3]=1) only when a workspace argument is present,
-	// so the run always carries the 'link-bpm-set' workspace - it suppresses the log flash.
+	// set_link_bpm! = Link tempo only: silent (needs the workspace arg), non-replacing,
+	// 'link-bpm-set' workspace suppresses the log flash.
 	setLinkBpm(bpm: number) {
 		const MIN_BPM = 20
 		const MAX_BPM = 999
@@ -952,10 +958,7 @@ export class Main {
 		}
 	}
 
-	// Per-run stop: kill only the job(s) a cell belongs to. Falls back to the whole-session
-	// stop when the cell's run is unknown or already finished - that keeps the notebook
-	// interrupt path correct even without run tracking. One daemon job is one run, so the
-	// lens's per-cell stop names the id it saw start; a job the daemon ended is already gone.
+	// Per-run stop: kill only the job(s) a cell belongs to. Falls back to the whole-session stop when the cell's run is unknown or already finished - that keeps the notebook interrupt path correct even without run tracking. One daemon job is one run, so the lens's per-cell stop names the id it saw start; a job the daemon ended is already gone.
 	stopJob(jobId: number) {
 		if (this.liveJobs.has(jobId)) this.sendOsc(new OSC.Message('/stop-job', this.guiUuid, jobId))
 	}

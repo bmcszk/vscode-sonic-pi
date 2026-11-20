@@ -114,9 +114,21 @@ const tests = {
 		oscSenders.length = 0
 		const main = new Main()
 		// The old daemon is mid-death (SIGTERM grace): the scanner still sees it the whole time.
-		const dying = { sendToServerPort: 37000, listenFromServerPort: 37001, oscCuesPort: 37002, token: 7, daemonPort: 37003 }
+		const dying = {
+			sendToServerPort: 37000,
+			listenFromServerPort: 37001,
+			oscCuesPort: 37002,
+			token: 7,
+			daemonPort: 37003,
+		}
 		main.spiderServerScanner = () => dying
+		// The probe runs for real otherwise (a 1s UDP deadline per attach); the stand-in answers
+		// nothing, which is exactly what a dying generation does.
+		main.spiderProber = async () => ({ answered: false, probePort: 0 })
 		const started = main.startServer()
+		// The attach probe is async by design (the liveness gate): let it refuse before the
+		// managed boot's stdout is fed.
+		await new Promise((resolve) => setImmediate(resolve))
 		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1'))
 		await started
 
@@ -131,8 +143,8 @@ const tests = {
 		)
 		assert.strictEqual(
 			oscSenders.filter((sender) => sender.port === 37000).length,
-			1,
-			'only the initial attach used the dying generation',
+			0,
+			'the dying generation is never adopted - the probe heard no /version',
 		)
 	},
 

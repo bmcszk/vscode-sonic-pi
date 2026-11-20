@@ -415,8 +415,7 @@ test('a link tempo push replaces the tempo label the run reported', () => {
 	bar.dispose()
 })
 
-test('a zero peer count shows beside the tempo instead of vanishing', () => {
-	// given
+test('a zero peer count shows beside the tempo instead of vanishing', () => {	// given
 	createdItems = []
 	const bar = new SonicPiStatusBar({
 		sendVersionRequest: () => {},
@@ -430,6 +429,29 @@ test('a zero peer count shows beside the tempo instead of vanishing', () => {
 
 	// then
 	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · ⇄0')
+	bar.dispose()
+})
+
+test('the mixer item hides when the server state leaves running', () => {
+	// given a window whose mixer item shows a live server
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	const hiddenWhileRunning = mixerItem.hidden
+
+	// when the keepalive strikes declare the daemon dead and the state reports it
+	bar.setServerState('stopped')
+
+	// then the volume surface hides with the server instead of claiming a corpse is alive
+	assert.strictEqual(
+		mixerItem.hidden - hiddenWhileRunning,
+		1,
+		'the mixer item does not outlive the server state',
+	)
 	bar.dispose()
 })
 
