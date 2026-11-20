@@ -1,5 +1,17 @@
 import * as vscode from 'vscode'
 
+// Parse and validate drive input: finite, strictly positive. Returns the number on success,
+// undefined on any invalid input (NaN, Infinity, non-positive, empty, non-numeric).
+// No optimistic state write — the caller decides whether to send.
+export const parseDriveInput = (input: string): number | undefined => {
+	const trimmed = input.trim()
+	if (trimmed === '') return undefined
+	const value = Number(trimmed)
+	if (!Number.isFinite(value)) return undefined
+	if (value <= 0) return undefined
+	return value
+}
+
 export type MixerState = {
 	volume: number
 	drive: number
@@ -100,8 +112,8 @@ export const handleMixerQuickPick = async (
 				value: String(state.drive),
 			})
 			if (input === undefined) return state
-			const value = parseFloat(input)
-			if (Number.isNaN(value) || value < 0) {
+			const value = parseDriveInput(input)
+			if (value === undefined) {
 				void vscode.window.showErrorMessage('Drive must be a positive number')
 				return state
 			}

@@ -54,6 +54,17 @@ FakeOsc.Message = class {
 		this.args = args
 	}
 }
+FakeOsc.TypedMessage = class {
+	constructor(address, typedArgs) {
+		this.address = address
+		this.types = ''
+		this.args = []
+		for (const arg of typedArgs) {
+			this.types += arg.type
+			this.args.push(arg.value)
+		}
+	}
+}
 FakeOsc.DatagramPlugin = class {}
 
 const vscodeStub = {
@@ -114,6 +125,19 @@ const tests = {
 		const message = sent('/mixer-drive')
 		assert.ok(message, 'expected a /mixer-drive message')
 		assert.deepStrictEqual(message.args, ['test-uuid', 1.5, 1], 'drive sends token, amp, silent=1')
+		assert.strictEqual(message.types[1], 'f', 'amp must be tagged as float (f), not int (i)')
+	},
+	async 'setDrive roundtrip exact for 2, 1.5, 4'() {
+		const main = await setup()
+		for (const amp of [2, 1.5, 4]) {
+			fakeOsc().sent.length = 0
+			main.setDrive(amp)
+			await flush()
+			const message = sent('/mixer-drive')
+			assert.ok(message, 'expected a /mixer-drive message for ' + amp)
+			assert.strictEqual(message.args[1], amp, 'amp roundtrip exact for ' + amp)
+			assert.strictEqual(message.types[1], 'f', 'amp must be tagged as float (f), not int (i) for ' + amp)
+		}
 	},
 	async 'setLpf(120) enables and setLpf("off") disables the LPF'() {
 		const main = await setup()

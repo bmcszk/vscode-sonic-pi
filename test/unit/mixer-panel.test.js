@@ -42,6 +42,7 @@ const {
 	buildMixerQuickPickItems,
 	formatMixerLabel,
 	handleMixerQuickPick,
+	parseDriveInput,
 } = require('../../out/mixer-panel.js')
 
 let volumePrompt
@@ -71,6 +72,31 @@ const mixerBridge = (spies = {}) => ({
 const tests = []
 
 const test = (name, fn) => tests.push([name, fn])
+
+// parseDriveInput: finite, strictly positive, no optimistic state write
+test('parseDriveInput accepts 2.0, 2, 2.00, " 2.0 " and returns 2', () => {
+	assert.strictEqual(parseDriveInput('2.0'), 2)
+	assert.strictEqual(parseDriveInput('2'), 2)
+	assert.strictEqual(parseDriveInput('2.00'), 2)
+	assert.strictEqual(parseDriveInput(' 2.0 '), 2)
+})
+
+test('parseDriveInput accepts 1.5 and returns 1.5', () => {
+	assert.strictEqual(parseDriveInput('1.5'), 1.5)
+})
+
+test('parseDriveInput rejects 0, -1, abc, empty and returns undefined', () => {
+	assert.strictEqual(parseDriveInput('0'), undefined)
+	assert.strictEqual(parseDriveInput('-1'), undefined)
+	assert.strictEqual(parseDriveInput('abc'), undefined)
+	assert.strictEqual(parseDriveInput(''), undefined)
+})
+
+test('parseDriveInput rejects NaN, Infinity, -Infinity and returns undefined', () => {
+	assert.strictEqual(parseDriveInput('NaN'), undefined)
+	assert.strictEqual(parseDriveInput('Infinity'), undefined)
+	assert.strictEqual(parseDriveInput('-Infinity'), undefined)
+})
 
 test('formatMixerLabel renders volume, drive and stereo with live values', () => {
 	// given
