@@ -6,6 +6,25 @@ export type SenderContext = {
 	token: number
 }
 
+// Helper to force a float OSC type tag ('f') even for whole-number values (e.g. 2.0).
+// osc-js's automatic typeTag returns 'i' for 2.0 because 2.0 % 1 === 0.
+// We build a TypedMessage with explicit types, then cast to Message for the send() signature.
+const buildDriveMessage = (token: number, amp: number): OSC.Message => {
+	// The d.ts is incomplete: TypedMessage constructor accepts objects with {type, value}
+	// but the type definition doesn't include them. Cast through unknown to satisfy TS.
+	const TypedMessage = (
+		OSC as unknown as { TypedMessage: new (address: string, args: unknown[]) => OSC.Message }
+	).TypedMessage
+	const msg = new TypedMessage('/mixer-drive', [
+		{ type: 'i', value: token },
+		{ type: 'f', value: amp },
+		{ type: 'i', value: 1 },
+	] as unknown as unknown[])
+	// TypedMessage extends Message, so this assignment is safe at runtime.
+	// The typeTag string is already correct ('ifi'), and args are [token, amp, 1].
+	return msg
+}
+
 // Ask the daemon to leave on its own terms (spider-server.rb:354-362 -> runtime.rb:1445-1451):
 // the runtime stops the jobs scheduler-clean before its at_exit pushes /exited. The token is
 // what fences the call to the daemon that booted here.
@@ -47,9 +66,10 @@ export const mixerStereoMode = ({ send, token }: SenderContext) =>
 	send(new OSC.Message('/mixer-stereo-mode', token))
 
 // Pre-limiter gain. The daemon expects /mixer-drive(token, amp, silent); silent=1
-// keeps the level change out of the cue log.
-export const setDrive = ({ send, token }: SenderContext, amp: number) =>
-	send(new OSC.Message('/mixer-drive', token, amp, 1))
+// keeps the level change out of the cue log. amp MUST be float-tagged ('f') on the wire:
+// osc-js's automatic typeTag returns 'i' for whole numbers (2.0 -> 'i'), but the daemon
+// reads the arg as Integer then to_f's it, and Int32-wraps huge values.
+export const setDrive = ({ send, token }: SenderContext, amp: number) => send(buildDriveMessage(token, amp))
 
 export const setLpf = ({ send, token }: SenderContext, freq: number | 'off') =>
 	send(

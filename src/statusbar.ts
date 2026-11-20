@@ -49,6 +49,11 @@ export class SonicPiStatusBar {
 		this.lastSetVolume = percent
 	}
 
+	// Non-reentrant guard: prevent a second showMixerQuickPick dispatch from committing
+	// while the first is awaiting the QuickPick/input box. A concurrent dispatch returns
+	// immediately without opening another modal or sending another setDrive.
+	private mixerPickInFlight = false
+
 	constructor(
 		private readonly bridge: MixerBridge & {
 			sendVersionRequest: () => void
@@ -101,13 +106,19 @@ export class SonicPiStatusBar {
 	// The mixer item is the window's single volume surface: the master volume box lives in this
 	// popover, so the statusbar carries one volume number and one way to change it.
 	async showMixerQuickPick(): Promise<void> {
-		const items = buildMixerQuickPickItems(this.mixerState)
-		const picked = await vscode.window.showQuickPick(items, {
-			placeHolder: 'Mixer settings',
-		})
-		const defaults = { lastSetPercent: this.lastSetVolume, onVolumeSet: this.rememberVolume }
-		this.mixerState = await handleMixerQuickPick(picked, this.mixerState, this.bridge, defaults)
-		this.renderMixer()
+		if (this.mixerPickInFlight) return
+		this.mixerPickInFlight = true
+		try {
+			const items = buildMixerQuickPickItems(this.mixerState)
+			const picked = await vscode.window.showQuickPick(items, {
+				placeHolder: 'Mixer settings',
+			})
+			const defaults = { lastSetPercent: this.lastSetVolume, onVolumeSet: this.rememberVolume }
+			this.mixerState = await handleMixerQuickPick(picked, this.mixerState, this.bridge, defaults)
+			this.renderMixer()
+		} finally {
+			this.mixerPickInFlight = false
+		}
 	}
 
 	// The tempo item appears only when the daemon pushes a tempo; each push re-renders live.

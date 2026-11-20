@@ -436,6 +436,63 @@ test('a zero peer count shows beside the tempo instead of vanishing', () => {	//
 	bar.dispose()
 })
 
+test('showMixerQuickPick is non-reentrant: second dispatch while first awaits commits exactly once', async () => {
+	// given
+	const sentDrive = []
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		setDrive: (v) => sentDrive.push(v),
+		setStereo: () => {},
+		setInvert: () => {},
+	})
+	bar.setServerState('running')
+
+	// The first showMixerQuickPick picks 'drive' and we never resolve the input box.
+	// A second concurrent call must be blocked by the inFlight guard.
+	let firstCallDone = false
+	let secondCallDone = false
+	let firstInputBoxResolve
+	const firstInputBox = new Promise((resolve) => { firstInputBoxResolve = resolve })
+
+	// Replace showInputBox to control resolution
+	const originalShowInputBox = vscodeStub.window.showInputBox
+	vscodeStub.window.showInputBox = (options) => {
+		if (options.prompt === 'Drive (e.g., 1.0, 1.5, 2.0)') {
+			return firstInputBox
+		}
+		return Promise.resolve(undefined)
+	}
+
+	// Fire both calls concurrently
+	const p1 = (async () => {
+		quickPickAction = 'drive'
+		await bar.showMixerQuickPick()
+		firstCallDone = true
+	})()
+	// The second call should see inFlight and return immediately without opening another box
+	const p2 = (async () => {
+		quickPickAction = 'drive'
+		await bar.showMixerQuickPick()
+		secondCallDone = true
+	})()
+
+	// Allow the first input box to resolve with '2'
+	firstInputBoxResolve('2')
+	await p1
+	await p2
+
+	// then
+	assert.strictEqual(firstCallDone, true, 'first call completes')
+	assert.strictEqual(secondCallDone, true, 'second call returns (does not hang)')
+	assert.deepStrictEqual(sentDrive, [2], 'exactly one setDrive call with 2')
+
+	// Restore
+	vscodeStub.window.showInputBox = originalShowInputBox
+	bar.dispose()
+})
+
 test('the mixer item hides when the server state leaves running', () => {
 	// given a window whose mixer item shows a live server
 	createdItems = []
