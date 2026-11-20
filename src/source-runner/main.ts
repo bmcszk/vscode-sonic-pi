@@ -103,7 +103,6 @@ export class Main {
 	serverSendToGuiPort!: number
 	scsynthPort!: number
 	scsynthSendPort!: number
-
 	portsInitalized: Promise<OscSender>
 	portsInitalizedResolver!: (sender: OscSender) => void
 	keepAliveTimer: ReturnType<typeof setInterval> | undefined
@@ -143,14 +142,11 @@ export class Main {
 	private shutdownReported = false
 	// Live-loop pushes: which loops are alive right now and where their headers sit.
 	liveLoopScope = new LiveLoopScopeStore()
-
 	private senderContext(): senders.SenderContext {
 		return { send: (message) => this.sendOsc(message), token: this.guiUuid }
 	}
-
 	logOutput!: vscode.OutputChannel
 	cuesOutput!: vscode.OutputChannel
-
 	serverStarted!: boolean
 	midiAutoStartSent: boolean = false
 	gamepadAutoStartSent: boolean = false
@@ -161,11 +157,9 @@ export class Main {
 	forceManagedBootOnce = false
 	// The adoption probe's answer port, held until startServer claims the reply port.
 	private probedReplyPort: number | undefined
-
 	// Timestamp of the last 'connection lost' notification, to debounce
 	// the burst of reconnect lines the daemon prints per audio outage.
 	lastAudioLossNotifiedAt = 0
-
 	platform!: string
 	guiUuid!: number
 	config!: Config
@@ -180,11 +174,9 @@ export class Main {
 			return ''
 		}
 	}
-
 	errorHighlightDecorationType = vscode.window.createTextEditorDecorationType({
 		border: '2px solid red',
 	})
-
 	constructor() {
 		this.initializePaths()
 
@@ -885,6 +877,11 @@ export class Main {
 
 	// set_link_bpm! = Link tempo only: silent (needs the workspace arg), non-replacing,
 	// 'link-bpm-set' workspace suppresses the log flash.
+	// Upstream: set_link_bpm! sets the Link clock tempo (/clock/tempo/set) but only affects
+	// threads in Link BPM mode (core.rb:3993-4010). A live_loop holding numeric use_bpm re-asserts
+	// its own bpm every cycle (runtime.rb:310-317, 1594-1595); set_link_bpm! never rewrites mode
+	// to :link (core.rb:4005-4010). So the set succeeds, the engine tempo changes, the label updates,
+	// but playing numeric use_bpm code keeps its old tempo by upstream design.
 	setLinkBpm(bpm: number) {
 		const MIN_BPM = 20
 		const MAX_BPM = 999
@@ -896,6 +893,9 @@ export class Main {
 			return
 		}
 		this.runCode(`set_link_bpm! ${bpm}`, 0, ['link-bpm-set'], { replaceSession: false, silent: true })
+		this.log(
+			`set_link_bpm! ${bpm} sent — Link tempo set; playing numeric use_bpm code follows its own bpm, only use_bpm :link follows Link`,
+		)
 	}
 
 	// set_global_timewarp! rescales every running sleep (spider-server.rb:806-814). Like the Link

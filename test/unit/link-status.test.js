@@ -2,6 +2,8 @@
 // Link telemetry: the daemon pushes /link-bpm + /link-num-peers when Link peers sync and
 // /use-bpm for the tempo a run holds, and setLinkBpm must reach set_link_bpm! through a
 // SILENT no-replace run so it never kills playing jobs.
+// Wire regression pin (bean sonic-pi-d3a6): setting bpm from a numeric-use_bpm play emits
+// exactly one /run-code [token, "set_link_bpm! N", "link-bpm-set", 1] and zero /stop-all-jobs.
 const assert = require('assert')
 
 const Module = require('module')
@@ -160,6 +162,38 @@ const tests = {
 		main.setLinkBpm(19)
 		await flush()
 		assert.strictEqual(fakeOsc().sent.length, 0, 'the low bound rejects too')
+	},
+	// WIRE REGRESSION PIN (bean sonic-pi-d3a6): setting bpm while a numeric use_bpm file plays
+	// emits exactly one /run-code [token, "set_link_bpm! N", "link-bpm-set", 1] and ZERO /stop-all-jobs.
+	// This pins the exact current wire behavior — the set is non-destructive and non-replacing.
+	async 'setLinkBpm wire regression: numeric use_bpm play → set bpm → exact wire shape'() {
+		const main = wiredMain()
+		// Simulate a running file that uses numeric use_bpm (e.g., "use_bpm 90; live_loop :x { play 60; sleep 1 }")
+		main.runCode('use_bpm 90\nlive_loop :x do\n  play 60\n  sleep 1\nend', 0, ['cell-use-bpm'])
+		await flush()
+		fakeOsc().sent.length = 0
+
+		main.setLinkBpm(124)
+		await flush()
+
+		const addresses = fakeOsc().sent.map((m) => m.address)
+
+		// Exactly one /run-code for the bpm set
+		const runCodeMessages = fakeOsc().sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodeMessages.length, 1, 'exactly one /run-code for the bpm set')
+
+		const run = runCodeMessages[0]
+		assert.deepStrictEqual(
+			run.args,
+			[42, 'set_link_bpm! 124', 'link-bpm-set', 1],
+			'the run carries token, set_link_bpm! 124, link-bpm-set workspace, silent=1',
+		)
+
+		// Zero /stop-all-jobs — the set is non-destructive, does not kill the playing session
+		assert.ok(
+			!addresses.includes('/stop-all-jobs'),
+			'a bpm set must not kill the playing session (zero /stop-all-jobs)',
+		)
 	},
 }
 

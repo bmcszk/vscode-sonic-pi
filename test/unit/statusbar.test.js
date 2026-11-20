@@ -396,7 +396,7 @@ test('a run tempo push shows the session tempo, and Link activity renders beside
 	bar.dispose()
 })
 
-test('a link tempo push replaces the tempo label the run reported', () => {
+test('a link tempo push renders BOTH tempos when they differ (honest display)', () => {
 	// given
 	createdItems = []
 	const bar = new SonicPiStatusBar({
@@ -405,13 +405,17 @@ test('a link tempo push replaces the tempo label the run reported', () => {
 		...mixerBridge,
 	})
 
-	// when a link tempo lands after a run tempo
+	// when a link tempo lands after a run tempo (both known and different)
 	bar.setLinkData({ sessionBpm: 120 })
 	bar.setLinkData({ bpm: 122.4 })
 
-	// then
-	assert.strictEqual(linkItem.text, '$(watch) 122.4 bpm')
-	assert.strictEqual(bar.getCurrentBpm(), 122.4, 'the prompt default follows the shown tempo')
+	// then the label honestly shows both: session tempo (what use_bpm code follows)
+	// and link tempo (what use_bpm :link code follows)
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · link 122.4')
+	assert.strictEqual(bar.getCurrentBpm(), 122.4, 'the prompt default follows the link tempo')
+	// tooltip explains the tempo truth
+	assert.ok(linkItem.tooltip.includes('playing code holds use_bpm 120'))
+	assert.ok(linkItem.tooltip.includes('only use_bpm :link code follows Link (122.4 bpm)'))
 	bar.dispose()
 })
 
