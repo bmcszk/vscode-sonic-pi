@@ -396,7 +396,7 @@ test('a run tempo push shows the session tempo, and Link activity renders beside
 	bar.dispose()
 })
 
-test('a link tempo push renders BOTH tempos when they differ (honest display)', () => {
+test('a link tempo push after a run tempo keeps ONE value: the file tempo wins', () => {
 	// given
 	createdItems = []
 	const bar = new SonicPiStatusBar({
@@ -409,17 +409,18 @@ test('a link tempo push renders BOTH tempos when they differ (honest display)', 
 	bar.setLinkData({ sessionBpm: 120 })
 	bar.setLinkData({ bpm: 122.4 })
 
-	// then the label honestly shows both: session tempo (what use_bpm code follows)
-	// and link tempo (what use_bpm :link code follows)
-	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · link 122.4')
-	assert.strictEqual(bar.getCurrentBpm(), 122.4, 'the prompt default follows the link tempo')
-	// tooltip explains the tempo truth
-	assert.ok(linkItem.tooltip.includes('playing code holds use_bpm 120'))
-	assert.ok(linkItem.tooltip.includes('only use_bpm :link code follows Link (122.4 bpm)'))
+	// then the label shows exactly ONE tempo - the file's (what the playing code follows).
+	// The user's rule: never two values in the status bar.
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm')
+	assert.strictEqual(bar.getCurrentBpm(), 120, 'the prompt default is the file tempo')
+	// tooltip carries the Link fact (it may differ from the file tempo)
+	assert.ok(linkItem.tooltip.includes('Link clock runs at 122.4'))
+	assert.ok(linkItem.tooltip.includes('numeric use_bpm does not follow it'))
 	bar.dispose()
 })
 
-test('a zero peer count shows beside the tempo instead of vanishing', () => {	// given
+test('a zero peer count shows beside the tempo instead of vanishing', () => {
+	// given
 	createdItems = []
 	const bar = new SonicPiStatusBar({
 		sendVersionRequest: () => {},
@@ -454,7 +455,9 @@ test('showMixerQuickPick is non-reentrant: second dispatch while first awaits co
 	let firstCallDone = false
 	let secondCallDone = false
 	let firstInputBoxResolve
-	const firstInputBox = new Promise((resolve) => { firstInputBoxResolve = resolve })
+	const firstInputBox = new Promise((resolve) => {
+		firstInputBoxResolve = resolve
+	})
 
 	// Replace showInputBox to control resolution
 	const originalShowInputBox = vscodeStub.window.showInputBox

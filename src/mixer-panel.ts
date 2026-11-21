@@ -3,13 +3,18 @@ import * as vscode from 'vscode'
 // Parse and validate drive input: finite, strictly positive. Returns the number on success,
 // undefined on any invalid input (NaN, Infinity, non-positive, empty, non-numeric).
 // No optimistic state write — the caller decides whether to send.
+// Linear gain into the limiter; upstream's Drive spans 0.25x..4x (dB-linear),
+// so entries outside that band clamp to the edge they pass.
+export const DRIVE_GAIN_MIN = 0.25
+export const DRIVE_GAIN_MAX = 4.0
+
 export const parseDriveInput = (input: string): number | undefined => {
 	const trimmed = input.trim()
 	if (trimmed === '') return undefined
 	const value = Number(trimmed)
 	if (!Number.isFinite(value)) return undefined
 	if (value <= 0) return undefined
-	return value
+	return Math.min(DRIVE_GAIN_MAX, Math.max(DRIVE_GAIN_MIN, value))
 }
 
 export type MixerState = {

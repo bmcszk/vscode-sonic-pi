@@ -4,9 +4,8 @@
 // something different: /link-bpm is the engine's Link timeline tempo, /use-bpm is the tempo
 // the last run actually held. /link-num-peers is Link's peer count. No tempo push -> no
 // tempo text (undefined), so the item can never show a bpm the session did not report.
-// When both session and link tempo are known and differ, the label renders BOTH to be honest:
-// '90 bpm · link 124' — the session tempo is what playing use_bpm code follows; the link tempo
-// is what use_bpm :link code follows. This makes the status bar a truthful tempo surface.
+// ONE tempo, the user's rule: the file/session tempo wins; Link's tempo shows only when the
+// file reported none. The tooltip (not the label) carries the Link-clock fact.
 const assert = require('assert')
 const { formatTempoLabel } = require('../../out/link-label.js')
 
@@ -20,20 +19,26 @@ const tests = {
 	'a use-bpm push renders the tempo the run actually held'() {
 		assert.strictEqual(formatTempoLabel({ sessionBpm: 120 }), '$(watch) 120 bpm')
 	},
-	'both tempos render when both known and differ: session then link'() {
-		assert.strictEqual(formatTempoLabel({ sessionBpm: 90, linkBpm: 124 }), '$(watch) 90 bpm · link 124')
+	'one tempo when both known and differ: the file tempo wins'() {
+		assert.strictEqual(formatTempoLabel({ sessionBpm: 90, linkBpm: 124 }), '$(watch) 90 bpm')
 	},
-	'both tempos render when both known and differ: link then session'() {
-		assert.strictEqual(formatTempoLabel({ linkBpm: 124, sessionBpm: 90 }), '$(watch) 90 bpm · link 124')
+	'one tempo when both known and differ: order never matters'() {
+		assert.strictEqual(formatTempoLabel({ linkBpm: 124, sessionBpm: 90 }), '$(watch) 90 bpm')
 	},
 	'when both tempos are equal, render single tempo only'() {
 		assert.strictEqual(formatTempoLabel({ sessionBpm: 120, linkBpm: 120 }), '$(watch) 120 bpm')
 	},
-	'both tempos with peers: session, link, then peers'() {
-		assert.strictEqual(formatTempoLabel({ sessionBpm: 90, linkBpm: 124, peers: 2 }), '$(watch) 90 bpm · link 124 · ⇄2')
+	'one tempo with peers: file tempo wins, peers render beside it'() {
+		assert.strictEqual(
+			formatTempoLabel({ sessionBpm: 90, linkBpm: 124, peers: 2 }),
+			'$(watch) 90 bpm · ⇄2',
+		)
 	},
 	'equal tempos with peers: single tempo + peers'() {
-		assert.strictEqual(formatTempoLabel({ sessionBpm: 120, linkBpm: 120, peers: 3 }), '$(watch) 120 bpm · ⇄3')
+		assert.strictEqual(
+			formatTempoLabel({ sessionBpm: 120, linkBpm: 120, peers: 3 }),
+			'$(watch) 120 bpm · ⇄3',
+		)
 	},
 	'peers render next to the tempo (single session tempo)'() {
 		assert.strictEqual(formatTempoLabel({ sessionBpm: 120, peers: 3 }), '$(watch) 120 bpm · ⇄3')

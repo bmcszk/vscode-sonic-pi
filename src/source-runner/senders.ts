@@ -9,6 +9,13 @@ export type SenderContext = {
 // Helper to force a float OSC type tag ('f') even for whole-number values (e.g. 2.0).
 // osc-js's automatic typeTag returns 'i' for 2.0 because 2.0 % 1 === 0.
 // We build a TypedMessage with explicit types, then cast to Message for the send() signature.
+// Upstream's set_drive! (sound.rb:2409-2416) is dB-linear over a 0..1 amount:
+// gain = 0.25 * 16**amount (0 = quarter gain, 0.5 = unity, 1 = 4x). The wire takes
+// that amount, not the linear gain the UI shows. Without this conversion every
+// whole-number entry above 1 clamps to amount 1 and lands as exactly 4x gain
+// (the 'drive 2.0 becomes 4.0' report). gainToDriveAmount is its exact inverse.
+export const gainToDriveAmount = (gain: number): number => Math.log(gain / 0.25) / Math.log(16)
+
 const buildDriveMessage = (token: number, amp: number): OSC.Message => {
 	// The d.ts is incomplete: TypedMessage constructor accepts objects with {type, value}
 	// but the type definition doesn't include them. Cast through unknown to satisfy TS.
@@ -17,7 +24,7 @@ const buildDriveMessage = (token: number, amp: number): OSC.Message => {
 	).TypedMessage
 	const msg = new TypedMessage('/mixer-drive', [
 		{ type: 'i', value: token },
-		{ type: 'f', value: amp },
+		{ type: 'f', value: gainToDriveAmount(amp) },
 		{ type: 'i', value: 1 },
 	] as unknown as unknown[])
 	// TypedMessage extends Message, so this assignment is safe at runtime.

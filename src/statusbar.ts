@@ -137,10 +137,12 @@ export class SonicPiStatusBar {
 			return
 		}
 		this.linkItem.text = label
-		// Tooltip explains the tempo truth: when both tempos differ, the session tempo
-		// is what playing numeric use_bpm code follows; only use_bpm :link code follows Link.
-		if (this.linkBpm !== undefined && this.sessionBpm !== undefined && this.linkBpm !== this.sessionBpm) {
-			this.linkItem.tooltip = `Sonic Pi tempo: playing code holds use_bpm ${this.sessionBpm} — only use_bpm :link code follows Link (${this.linkBpm} bpm)`
+		// Tooltip carries the tempo truth: the set command is a Link-tempo set; playing
+		// numeric use_bpm code does not follow it. Shown whenever Link's tempo is known
+		// (it may differ from the file tempo the label displays).
+		if (this.linkBpm !== undefined) {
+			const held = this.sessionBpm !== undefined ? ` The file's tempo is ${this.sessionBpm} bpm.` : ''
+			this.linkItem.tooltip = `Sonic Pi tempo: Link clock runs at ${this.linkBpm} bpm.${held} Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.`
 		} else {
 			this.linkItem.tooltip = undefined
 		}
@@ -148,7 +150,9 @@ export class SonicPiStatusBar {
 	}
 
 	getCurrentBpm(): number | undefined {
-		return this.linkBpm ?? this.sessionBpm
+		// One tempo, file's first: the prompt prefills the tempo the playing code holds
+		// when the run reported one; Link's clock tempo only when the file named none.
+		return this.sessionBpm ?? this.linkBpm
 	}
 
 	// Deafness is only visible where the user looks: a server this window started but cannot

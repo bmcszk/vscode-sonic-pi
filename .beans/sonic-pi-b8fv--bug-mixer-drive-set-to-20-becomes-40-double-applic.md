@@ -5,7 +5,7 @@ status: in-progress
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:34Z
-updated_at: 2026-11-21T12:08:23Z
+updated_at: 2026-11-21T12:42:33Z
 parent: sonic-pi-mei4
 ---
 
@@ -158,3 +158,25 @@ discriminator must come from a REAL end-to-end test, not unit stubs.
 - [ ] Status bar shows exactly ONE tempo (file/use_bpm tempo when known, else Link) - user-verified single value
 - [ ] Drive: e2e asserts one user entry of 2.0 -> exactly one /mixer-drive(token, 2.0f, 1) and the daemon echo reports 2.0
 - [ ] Full gates green; `just install`; user retest requested with fresh window
+
+## ROOT CAUSE FOUND (e2e wire battery, real daemon, 2026-11-21)
+
+The extension's wire is CORRECT: /mixer-drive(token, 2.0 float, 1). The
+REAL daemon echoes /mixer/settings [4, 1]. The doubling happens upstream:
+
+set_drive!(amount) (sound.rb:2409-2416) is NOT a linear gain setter. It
+clamps amount to 0..1 and converts dB-linear: gain = 0.25 * 16**amount.
+The extension passes its linear amp (2.0) as that 0..1 amount; it clamps
+to 1 -> gain = 0.25*16 = 4.0. EVERY entry above 1 becomes exactly 4.0
+(the user's report, exactly). The GUI avoids this because its Drive
+slider works in the 0..1 amount space.
+
+FIX: the extension must convert linear amp <-> amount:
+amount = log(gain/0.25) / log(16)  (inverse of the upstream mapping,
+sound.rb:2324 documents the same inverse). Drive prompt/item should
+speak the 0..1 amount scale (like the GUI), or accept gain and convert
+before send. Decision recorded: convert at the seam (senders), keep the
+0..1 user scale in the UI to match the real GUI's Drive control.
+
+Evidence: e2e battery output (real daemon): gui->daemon /mixer-drive
+[token,2,1] tags=,ifi; daemon->gui /mixer/settings [4,1].
