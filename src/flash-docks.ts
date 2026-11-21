@@ -3,7 +3,9 @@
 // open Sonic Pi document whose editor was in front when each run was sent, so the flashes of a
 // run whose editor lost focus still paint the right document. A notebook cell run sends its own
 // cell uri as the workspace and needs no dock: its cell owns the flashes by convention.
-export type FlashDock = { dock: 'file'; document: string; text: string }
+// A workspace's cells map back to block keys through the run the window sent, not through a dock:
+// the sender captured them, so a dock may be missing without a run losing its cells (run-cells.ts).
+export type FlashDock = { dock: 'file'; document: string }
 
 // Workspaces and job ids arrive at the daemon's pace, so a hostile stream must not hold them
 // without bound; the oldest dock goes first, like the live-run registry.
@@ -13,15 +15,13 @@ const CELL_KEY_SEPARATOR = '|'
 
 export class FlashDocks {
 	private readonly frontDocument: () => string | undefined
-	private readonly frontDocumentText: () => string | undefined
 	private readonly docks = new Map<string, FlashDock>()
 	private readonly workspacesByJob = new Map<number, string[]>()
 	// The run sent but not yet named by the daemon: the next job announced is the one it belongs to.
 	private pendingRun: FlashDock | undefined
 
-	constructor(frontDocument: () => string | undefined, frontDocumentText: () => string | undefined) {
+	constructor(frontDocument: () => string | undefined) {
 		this.frontDocument = frontDocument
-		this.frontDocumentText = frontDocumentText
 	}
 
 	// A file run carries no workspace of its own, so the run sent from the front document docks
@@ -29,11 +29,8 @@ export class FlashDocks {
 	// keep the plain flash TTL.
 	dockFileRun(): FlashDock | undefined {
 		const document = this.frontDocument()
-		const text = this.frontDocumentText()
-		const dock: FlashDock | undefined =
-			document === undefined || text === undefined ? undefined : { dock: 'file', document, text }
-		this.pendingRun = dock
-		return dock
+		this.pendingRun = document === undefined ? undefined : { dock: 'file', document }
+		return this.pendingRun
 	}
 
 	// The daemon reports a job's workspace once, in send order: the pending run is the one it
@@ -64,15 +61,6 @@ export class FlashDocks {
 		for (const part of this.partsOf(workspace)) {
 			const dock = this.docks.get(part)
 			if (dock !== undefined) return dock.document
-		}
-		return undefined
-	}
-
-	// The text of the document docked for a workspace (for 'eval' mapping).
-	textOf(workspace: string): string | undefined {
-		for (const part of this.partsOf(workspace)) {
-			const dock = this.docks.get(part)
-			if (dock !== undefined) return dock.text
 		}
 		return undefined
 	}
