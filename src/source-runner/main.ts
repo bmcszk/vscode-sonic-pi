@@ -41,16 +41,17 @@ import {
 	DaemonExitRoute,
 } from '../attach'
 import { classifyReplyPortHolder, holderSubject } from '../port-holder'
+import { getPlayableCellKeys } from '../codelenses'
 import { shouldAutoStartGamepad, shouldAutoStartMidi } from '../midi'
 import { Range, TextEditor, window } from 'vscode'
 import { registerOscHandlers } from './osc-handlers'
 import { LiveLoopScopeStore } from '../live-loop-scope'
 import * as senders from './senders'
 import * as events from './main-events'
+import { cellsOfRun } from './run-cells'
 
 // OSC payloads from the Sonic Pi daemon: integer fields and text fields.
 type OscArg = number | string
-type OscMessage = { args: OscArg[] }
 
 export class Main {
 	receiving = true
@@ -124,8 +125,11 @@ export class Main {
 	// How long a stopped daemon gets to honour /exit before the kill fallback lands. Spider's
 	// own teardown (jobs stop, ensure blocks run) happens inside this window.
 	private static readonly GRACEFUL_EXIT_DEADLINE_MS = 2000
-	// Live daemon runs: jobId -> workspace (joined cell keys map runs back to cells).
+	// Live daemon runs: jobId -> the cell keys the run plays, joined like a workspace (run-cells.ts).
 	liveJobs = new Map<number, string>()
+	// The cell keys of the whole-file run sent last, held until the daemon names its job: captured at
+	// send time, because the first play after activation has no dock to read them back from.
+	pendingRunCells: string[] = []
 	// Job ids that already announced their start: a run id fires onRunStarted once, no matter
 	// whether the daemon's /run/started push or the /log/info line arrives first.
 	announcedRuns = new Set<number>()
@@ -506,6 +510,7 @@ export class Main {
 		this.clearKeepAlive()
 		this.serverStarted = false
 		this.liveJobs.clear()
+		this.pendingRunCells = []
 		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
 		this.log('Lost contact with the Sonic Pi daemon - the next play boots a fresh server.')
 		// The item's server state is the only thing telling a user the mixer is live: a dead
@@ -533,25 +538,6 @@ export class Main {
 		clearInterval(this.keepAliveTimer)
 		this.keepAliveTimer = undefined
 		return true
-	}
-
-	private registerRunTrackingHandlers(osc: OSC) {
-		osc.on('/run/started', (message: OscMessage) => {
-			const jobId = Number(message.args[0])
-			const workspace = typeof message.args[1] === 'string' ? message.args[1] : ''
-			if (Number.isFinite(jobId) && workspace) {
-				this.liveJobs.set(jobId, workspace)
-			}
-		})
-
-		osc.on('/run/ended', (message: OscMessage) => {
-			const jobId = Number(message.args[0])
-			this.liveJobs.delete(jobId)
-		})
-
-		osc.on('/runs/all-completed', () => {
-			this.liveJobs.clear()
-		})
 	}
 
 	async startRubyServer(): Promise<void> {
@@ -788,6 +774,9 @@ export class Main {
 		opts: { replaceSession?: boolean; silent?: boolean } = {},
 	) {
 		const replaceSession = opts.replaceSession !== false
+		// A whole-file send carries no cells and the daemon names it 'eval', not its blocks: capture
+		// those blocks' keys here, the one moment the code is in hand. A cell run names its own keys.
+		this.pendingRunCells = offset === 0 && cells.length === 0 ? getPlayableCellKeys(code) : []
 		// The offset is the editor line the code starts on, and 0 when the whole buffer goes out. The safe-mode prefix is compensated by the runtime's firstline, so the padding lands one-to-one on the editor lines.
 		if (offset > 0) {
 			code = '#\n'.repeat(offset) + code
@@ -963,19 +952,24 @@ export class Main {
 		if (this.liveJobs.has(jobId)) this.sendOsc(new OSC.Message('/stop-job', this.guiUuid, jobId))
 	}
 
-	stopCell(cells: string[]) {
+	// Per-run stop: kill only the job(s) a cell belongs to. A lens names the cell it means, so a cell
+	// whose run is unknown or already finished stops nothing: a mute that fell through to the
+	// whole-session stop silenced every other cell (user report). The session-wide stop belongs to
+	// the file-level Stop alone. Returns whether anything was stopped, so the caller can say so.
+	stopCell(cells: string[]): boolean {
 		const wanted = new Set(cells)
-		const matching = [...this.liveJobs.entries()].filter(([, workspace]) =>
-			workspace.split('|').some((key) => wanted.has(key)),
+		const matching = [...this.liveJobs.entries()].filter(([, joined]) =>
+			cellsOfRun(joined).some((key) => wanted.has(key)),
 		)
-		if (matching.length === 0) {
-			this.stopAllJobs()
-			return
-		}
 		for (const [jobId] of matching) {
-			const message = new OSC.Message('/stop-job', this.guiUuid, jobId)
-			this.sendOsc(message)
+			this.sendOsc(new OSC.Message('/stop-job', this.guiUuid, jobId))
 		}
+		return matching.length > 0
+	}
+
+	// The cell keys a live job plays: the lens maps them to the block rows that can stop it.
+	cellKeysOf(jobId: number): string[] {
+		return cellsOfRun(this.liveJobs.get(jobId))
 	}
 
 	async sendTestCue(address: string, args: string[]): Promise<void> {

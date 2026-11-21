@@ -5,7 +5,7 @@ status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:15Z
-updated_at: 2026-11-20T22:47:41Z
+updated_at: 2026-11-21T12:34:16Z
 parent: sonic-pi-mei4
 ---
 
@@ -86,3 +86,32 @@ exercised. New tests must assert the whole-file path.
 - Commit ddba048 (code) + 7fb2fc2 (integration label follow-up).
 
 Residual: the dead worker's unfinished second implementation in the main worktree was discarded (the committed dock-based fix is the verified one).
+
+## Follow-up rework: send-time truth replaced the dock read (commit 0641ada)
+
+The dock-based fix above still depended on the dock existing and on handler
+registration order: `trackLiveRuns` (src/source-runner/extension.ts) read
+`flashDocks.textOf('eval')` before `trackFlashRuns` consumed the pending dock, so
+the FIRST whole-file run after activation/session reset mapped zero cell keys and
+a mute click fell through `stopCell` to `stopAllJobs` (mutes ALL).
+
+The sender is now the source of truth:
+
+- `Main.runCode` captures `getPlayableCellKeys(code)` when a send carries no
+  cells, and the first job the daemon reports under 'eval' claims them
+  (src/source-runner/run-cells.ts). Order-independent, no dock lifetime.
+- The capture survives the session-quiet push the run's own replace-stop can
+  race (guarded by a test).
+- `stopCell` never falls back to `/stop-all-jobs`: a lens mute with no live job
+  sends nothing and warns ("nothing is playing in that cell"); only the
+  file-level Stop keeps the whole-session stop. `stopCell` returns whether it
+  stopped anything.
+- The dock no longer carries the document text: nothing reads it any more.
+
+Red first: test/unit/stopcell-eval-workspace.test.js, "the first whole-file run
+after activation: send, eval start, mute click sends stop-job" - pre-fix the wire
+showed `['/stop-all-jobs']` where `['/stop-job']` is required.
+
+Gates: node test/run-unit.js 56 suites passed; npm run lint + format:check clean;
+npx tsc clean; main.ts 994/1000 lines, all functions <100, zero suppressions. The
+integration battery was NOT run in this worktree.

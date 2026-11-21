@@ -2,6 +2,7 @@ import OSC from 'osc-js'
 import { classifyReplyPortHolder, holderSubject } from '../port-holder'
 import type { LiveLoopScopeStore, LiveLoopScopePush } from '../live-loop-scope'
 import { showSyntaxError, showError, processMultiMessage } from './daemon-messages'
+import { DAEMON_DEFAULT_WORKSPACE, workspaceCells } from './run-cells'
 import type * as vscode from 'vscode'
 
 // OSC payloads from the Sonic Pi daemon: integer fields and text fields.
@@ -48,6 +49,8 @@ export interface OscHandlerHost {
 	lastMidiOutPorts: string
 	lastGamepads: string
 	liveJobs: Map<number, string>
+	// Cell keys captured for a whole-file run the daemon has not named a job for yet.
+	pendingRunCells: string[]
 	announcedRuns: Set<number>
 	endedRuns: Set<number>
 	liveLoopScope: LiveLoopScopeStore
@@ -155,7 +158,12 @@ const registerRunTrackingHandlers = (host: OscHandlerHost, osc: OSC): void => {
 		const workspace = typeof message.args[1] === 'string' ? message.args[1] : ''
 		if (!Number.isFinite(jobId)) return
 		if (workspace) {
-			host.liveJobs.set(jobId, workspace)
+			// The workspace is what a run maps back to: a cell run names the cells it plays, a
+			// whole-file run reports the daemon's default and takes the keys its send captured.
+			// Only that claim consumes the captured keys: a session going quiet anywhere near a send
+			// must not drop them, or the run's blocks would lose their stop and their mute.
+			host.liveJobs.set(jobId, workspaceCells(workspace, host.pendingRunCells))
+			if (workspace === DAEMON_DEFAULT_WORKSPACE) host.pendingRunCells = []
 			host.onWorkspaceStarted.fire({ jobId, workspace })
 		}
 		announceRunStart(host, jobId, true)
@@ -243,6 +251,7 @@ const stopForRuntimeExit = (host: OscHandlerHost, push: string, reason: string):
 	// The generation the receiver belongs to is gone; a duplicate ready must not report it back.
 	host.runtimeReady = false
 	host.liveJobs.clear()
+	host.pendingRunCells = []
 	host.announcedRuns.clear()
 	host.endedRuns.clear()
 	host.log('Sonic Pi runtime left (' + push + ')' + (reason ? ': ' + reason : ''))

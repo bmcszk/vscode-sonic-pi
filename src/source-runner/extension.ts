@@ -35,7 +35,7 @@ import { Config } from './config'
 import { computeBeautifyEdit } from '../beautify'
 import { FlashPaint, flashPaintFor, notebookFlashMap } from '../cell-flash-map'
 import { FlashDocks } from '../flash-docks'
-import { cellKeyFor, getPlayableCellKeys } from '../codelenses'
+import { cellKeyFor } from '../codelenses'
 import { PlayingLineHighlighter } from '../playing-lines'
 import { SonicPiStatusBar } from '../statusbar'
 import { LspDiagnosticsController } from '../lsp/diagnostics'
@@ -77,20 +77,12 @@ export const runScript = (code: string, cells: string[] = []) => {
 // map, and a cell stop kills the job the map names.
 const liveRuns = new LiveRuns()
 
-// The daemon's /run/started carries the workspace the run was sent with, and a cell run sends
-// its block's key as that workspace - that is how a run maps back to the block that plays it.
+// The daemon's /run/started names the workspace a run was sent with, and the runner resolves that
+// to the cell keys the run plays: a cell run names them, a whole-file run's were captured when it
+// was sent. The lens and the cell stop read that one map, so nothing waits on a dock to exist.
 const trackLiveRuns = (run: Main) =>
-	run.onWorkspaceStarted.event(({ jobId, workspace }) => {
-		if (workspace === 'eval') {
-			// Whole-file run: map 'eval' to all playable block keys of the docked document
-			const text = flashDocks.textOf('eval')
-			if (text) {
-				for (const cellKey of getPlayableCellKeys(text)) {
-					liveRuns.runStarted(jobId, cellKey)
-				}
-			}
-		}
-		for (const cellKey of workspace.split('|')) {
+	run.onWorkspaceStarted.event(({ jobId }) => {
+		for (const cellKey of run.cellKeysOf(jobId)) {
 			liveRuns.runStarted(jobId, cellKey)
 		}
 	})
@@ -123,15 +115,10 @@ const frontSonicPiDocument = (): string | undefined => {
 	return document && isFlashableDocument(document) ? document.uri.toString() : undefined
 }
 
-const frontSonicPiDocumentText = (): string | undefined => {
-	const document = vscode.window.activeTextEditor?.document
-	return document && isFlashableDocument(document) ? document.getText() : undefined
-}
-
 // A file run carries no workspace of its own - the daemon reports it under 'eval'. The dock
 // remembers the document whose editor was in front when the run was sent, so its flashes paint
 // there even after the focus moved to a panel or another tab.
-const flashDocks = new FlashDocks(frontSonicPiDocument, frontSonicPiDocumentText)
+const flashDocks = new FlashDocks(frontSonicPiDocument)
 
 // The flash target of a run: a notebook run's joined-script line resolves to its cell, a file run
 // reports file-absolute lines of the document its dock names.
@@ -179,8 +166,8 @@ export const stopAllScripts = () => {
 	main.stopAllJobs()
 }
 
-// Per-run stop: kill the daemon job(s) that belong to the given cells. Unknown or
-// finished cells fall back to the whole-session stop inside main.
+// Per-run stop: kill the daemon job(s) that belong to the given cells. A cell whose run is
+// unknown or already finished stops nothing - the session-wide stop is the file-level Stop's.
 export const stopCellByKeys = (cellKeys: string[]) => {
 	if (!main) {
 		throw Error('Runner not initialized')
@@ -287,7 +274,15 @@ export const muteCellByKeys = (cellKeys: string[], code: string) => {
 	if (!main) {
 		throw Error('Runner not initialized')
 	}
-	main.stopCell(cellKeys)
+	// A mute never degrades to the whole-session stop: a cell whose run already finished (or changed
+	// since it started) has nothing to silence, and the user is told so instead of losing every
+	// other cell. The session-wide stop is the file-level Stop's alone.
+	if (!main.stopCell(cellKeys)) {
+		void vscode.window.showWarningMessage(
+			'Sonic Pi: nothing is playing in that cell - it has finished or changed since it started. ' +
+				'It is now muted; Unmute re-runs it.',
+		)
+	}
 	muteRegistry.mute(cellKeys, code)
 }
 
