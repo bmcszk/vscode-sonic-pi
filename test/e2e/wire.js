@@ -1,0 +1,337 @@
+#!/usr/bin/env node
+// End-to-end WIRE battery: the REAL Sonic Pi 5 server tree, the SHIPPED extension build, and the
+// commands a user clicks - asserted on the OSC datagrams, not on a seam.
+//
+// Why this tier exists: unit and integration suites passed while three user-visible behaviors
+// broke (per-cell mute, bpm label, drive), because each suite fed the code a workspace key or a
+// bridge call it built itself. This battery boots the installed daemon (ruby bin/daemon.rb), loads
+// out/extension.js under a vscode stub (test/e2e/wire-vscode.js), and records every datagram the
+// extension and the daemon exchange (test/e2e/wire-daemon.js). A scenario may only assert what
+// left the wire or what the daemon did with it.
+//
+// Skips loudly (exit 0) on a machine without the real server tree, so CI elsewhere stays green.
+const assert = require('assert')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const {
+	WireSkip,
+	bootWireDaemon,
+	missingPrerequisite,
+	stopExtensionLauncher,
+	writeExtensionLauncher,
+} = require('./wire-daemon')
+const { createExtensionHost, delay } = require('./wire-vscode')
+
+const SERVER_ITEM = 100
+const MIXER_ITEM = 98
+const LINK_ITEM = 97
+
+// Two playable blocks plus the file's tempo: the shape the per-cell lens and the tempo item
+// exist for. A whole-file run sends no workspace, so the daemon reports it as 'eval'.
+const FILE_TEXT = [
+	'use_bpm 90',
+	'',
+	'live_loop :a do',
+	'  play 60',
+	'  sleep 0.25',
+	'end',
+	'',
+	'live_loop :b do',
+	'  play 62',
+	'  sleep 0.25',
+	'end',
+	'',
+].join('\n')
+const FILE_NAME = 'wire-battery.pi'
+const BLOCK_A = 'live_loop :a do'
+const SESSION_BPM = 90
+const LINK_BPM_INPUT = 124
+const DRIVE_INPUT = '2.0'
+
+function settingsFor(rootPath) {
+	return {
+		'vscode-sonic-pi.sonicPiRootDirectory': rootPath,
+		'vscode-sonic-pi.connectionMode': 'managed',
+		'vscode-sonic-pi.launchSonicPiServerAutomatically': 'never',
+		'vscode-sonic-pi.rubyLsp.enabled': false,
+		'vscode-sonic-pi.runReplacesSession': true,
+		'vscode-sonic-pi.safeMode': false,
+		'vscode-sonic-pi.logClearOnRun': false,
+		'vscode-sonic-pi.showEditorControls': true,
+		'ruby.interpreter.commandPath': process.execPath,
+	}
+}
+
+async function main() {
+	const skip = missingPrerequisite()
+	if (skip) {
+		console.log(`skip - e2e wire battery: ${skip}`)
+		return 0
+	}
+
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-pi-wire-home-'))
+	const installRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-pi-wire-root-'))
+	process.env.HOME = home
+	const fixturePath = path.join(installRoot, FILE_NAME)
+	fs.writeFileSync(fixturePath, FILE_TEXT)
+
+	const wire = await bootWireDaemon(home)
+	const launcher = writeExtensionLauncher(installRoot, wire)
+	const host = createExtensionHost({
+		settings: settingsFor(launcher.rootPath),
+		documentPath: fixturePath,
+		documentText: FILE_TEXT,
+	})
+	let failures = 0
+	try {
+		await connect(host, wire)
+		failures += await runScenario('mute: a Mute cell click stops that run, never the session', mute, {
+			host,
+			wire,
+		})
+		failures += await runScenario('bpm: one set_link_bpm! run and one tempo on the item', bpm, {
+			host,
+			wire,
+		})
+		failures += await runScenario('drive: one entry of 2.0 rides as a float and echoes back', drive, {
+			host,
+			wire,
+		})
+		if (failures > 0) printWire(wire)
+	} finally {
+		stopExtensionLauncher(launcher.pidFile)
+		await wire.close()
+		fs.rmSync(installRoot, { recursive: true, force: true })
+	}
+	console.log(
+		failures === 0 ? 'wire battery passed: 3 scenarios on the real daemon' : `wire battery FAILED: ${failures} of 3`,
+	)
+	return failures === 0 ? 0 : 1
+}
+
+// The three surfaces a scenario cannot wait for blindly: the spider must be up before a run is
+// accepted, activation must have booted the tapped ports, and the extension's receiver must own
+// the reply port before a push can reach it.
+async function connect(host, wire) {
+	await wire.waitForSpider()
+	await host.activate()
+	await host.runner.startServer()
+	await host.waitFor(() => wire.replyPortBound(), 'the extension to bind its reply port')
+}
+
+async function runScenario(name, scenario, context) {
+	try {
+		await scenario(context)
+		console.log(`ok - ${name}`)
+		return 0
+	} catch (error) {
+		console.log(`not ok - ${name}`)
+		console.log(`  ${error.message}`)
+		return 1
+	}
+}
+
+// Given the whole file playing as the Run lens plays it, when the Mute cell row of block A is
+// clicked, only that run's job may stop - the session-wide stop is what the user reported.
+async function mute({ host, wire }) {
+	const runMark = wire.mark()
+	await host.runner.scriptRunEnsuresServer(FILE_TEXT)
+	const started = await wire.waitFor(
+		(entry) =>
+			entry.direction === 'push' && entry.address === '/run/started' && entry.args[1] === 'eval',
+		"the daemon to report the whole-file run under the 'eval' workspace",
+		runMark,
+	)
+	const jobId = started.args[0]
+	await host.waitFor(
+		() => [...host.runner.liveRunsForTest().keys()].includes(jobId),
+		'the extension to hear the run start push (the reply-port path)',
+	)
+
+	const mark = wire.mark()
+	const lens = commandRow(host, host.codelenses.MUTE_COMMAND, (row) => row.arguments?.[1]?.startsWith(BLOCK_A))
+	assert.ok(lens, `no Mute cell row for the block starting with ${JSON.stringify(BLOCK_A)}`)
+	await host.executeCommand(lens.command, ...lens.arguments)
+
+	await wire.waitFor(
+		(entry) =>
+			entry.direction === 'send' && ['/stop-job', '/stop-all-jobs'].includes(entry.address),
+		'the mute click to reach the daemon',
+		mark,
+		5000,
+	)
+	const sends = wire.sendsSince(mark)
+	assert.deepStrictEqual(
+		sends.filter((entry) => entry.address === '/stop-all-jobs').map((entry) => entry.args),
+		[],
+		'a Mute cell click must never stop the whole session',
+	)
+	const stopJobs = sends.filter((entry) => entry.address === '/stop-job')
+	assert.strictEqual(stopJobs.length, 1, 'the mute click must stop exactly one run')
+	assert.strictEqual(stopJobs[0].args[1], jobId, "the mute must name the run's own job id")
+
+	await unmute(host, wire, jobId)
+}
+
+// Then the row offers Unmute: clicking it re-runs only that block's code, without replacing
+// the session (no /stop-all-jobs) and under the block's own cell key.
+async function unmute(host, wire, jobId) {
+	const mark = wire.mark()
+	const lens = commandRow(host, host.codelenses.UNMUTE_COMMAND, (row) => row.arguments?.[0])
+	assert.ok(lens, 'the muted block must offer an Unmute cell row')
+	await host.executeCommand(lens.command, ...lens.arguments)
+
+	const rerun = await wire.waitFor(
+		(entry) => entry.direction === 'send' && entry.address === '/run-code',
+		'the unmute to re-run the muted block',
+		mark,
+		5000,
+	)
+	const sends = wire.sendsSince(mark)
+	assert.deepStrictEqual(
+		sends.filter((entry) => entry.address === '/stop-all-jobs').map((entry) => entry.args),
+		[],
+		'an unmute must not stop the session',
+	)
+	assert.ok(String(rerun.args[1]).includes(BLOCK_A), "the unmute must carry the block's own code")
+	assert.strictEqual(rerun.args[2], lens.arguments[0], "the unmute must target the block's cell key")
+	const ended = wire
+		.pushesSince(mark)
+		.filter((entry) => entry.address === '/run/ended' && entry.args[0] === jobId)
+	assert.strictEqual(ended.length, 0, 'the unmuted run must not end the job it re-runs')
+}
+
+// Given the file playing with its own tempo and the engine tempo known, when the status bar's
+// tempo is set to 124, exactly one set_link_bpm! run goes out without touching the session, and
+// the item shows ONE tempo (the file's) instead of two.
+async function bpm({ host, wire }) {
+	// The 5.0 spider has no /use-bpm site (only :link_bpm reaches the GUI), so the session-tempo
+	// push the extension's input follows is delivered by the battery - the same push the
+	// integration fake emits - and recorded as a daemon push.
+	wire.push('/use-bpm', [SESSION_BPM])
+	await host.waitFor(
+		() => tempoValuesIn(host.statusBarText(LINK_ITEM)).length === 1,
+		'the status bar to render the session tempo',
+	)
+
+	const mark = wire.mark()
+	host.runner.setLinkBpm(LINK_BPM_INPUT)
+	const setRun = await wire.waitFor(
+		(entry) =>
+			entry.direction === 'send' &&
+			entry.address === '/run-code' &&
+			String(entry.args[1]).includes(`set_link_bpm! ${LINK_BPM_INPUT}`),
+		'the bpm set run',
+		mark,
+		5000,
+	)
+	await wire.waitFor(
+		(entry) =>
+			entry.direction === 'push' &&
+			entry.address === '/link-bpm' &&
+			entry.args[0] === LINK_BPM_INPUT,
+		'the daemon to report the new Link tempo',
+		mark,
+		10000,
+	)
+	await delay(300)
+
+	const sends = wire.sendsSince(mark)
+	assert.deepStrictEqual(
+		sends.filter((entry) => entry.address === '/stop-all-jobs').map((entry) => entry.args),
+		[],
+		'setting the tempo must not stop the playing session',
+	)
+	const bpmRuns = sends.filter(
+		(entry) => entry.address === '/run-code' && String(entry.args[1]).includes('set_link_bpm!'),
+	)
+	assert.strictEqual(bpmRuns.length, 1, 'one bpm entry is one set_link_bpm! run')
+	assert.strictEqual(bpmRuns[0].args[2], 'link-bpm-set', "the set run's own workspace")
+	assert.strictEqual(setRun.args[3], 1, 'the set run must be silent')
+
+	const label = host.statusBarText(LINK_ITEM)
+	assert.strictEqual(
+		tempoValuesIn(label).length,
+		1,
+		`the tempo item must show ONE tempo, it shows ${JSON.stringify(label)}`,
+	)
+}
+
+// Given the mixer popover as the status bar opens it, when Drive is committed as 2.0, one
+// float-tagged absolute set reaches the daemon and its echo reports 2.0 back on the item.
+async function drive({ host, wire }) {
+	host.ui.quickPick = (items) => items.find((item) => item.action === 'drive')
+	host.ui.inputBoxAnswers.push(DRIVE_INPUT)
+
+	const mark = wire.mark()
+	await host.executeCommand('vscode-sonic-pi.mixer')
+	const set = await wire.waitFor(
+		(entry) => entry.direction === 'send' && entry.address === '/mixer-drive',
+		'the drive entry to reach the daemon',
+		mark,
+		5000,
+	)
+	await wire.waitFor(
+		(entry) => entry.direction === 'push' && entry.address === '/mixer/settings',
+		'the daemon to echo the mixer settings',
+		mark,
+		10000,
+	)
+	await delay(300)
+
+	const drives = wire.sendsSince(mark).filter((entry) => entry.address === '/mixer-drive')
+	assert.strictEqual(drives.length, 1, 'one Drive entry is one /mixer-drive')
+	assert.strictEqual(set.tags, ',ifi', 'the drive amp must ride as a float, not an int')
+	// Upstream set_drive! takes a 0..1 dB-linear amount (gain = 0.25 * 16**amount):
+	// the user's linear 2.0 gain rides as amount 0.75. The conversion seam is the
+	// contract - a linear 2 sent raw would clamp to amount 1 = 4x gain (the 2.0->4.0 bug).
+	assert.strictEqual(set.args[1], 0.75, 'the dB-linear amount for a 2.0 gain (log(2/0.25)/log(16))')
+	assert.strictEqual(set.args[2], 1, 'the set is silent (the log stays out of the cue stream)')
+
+	const echo = wire.pushesSince(mark).filter((entry) => entry.address === '/mixer/settings').pop()
+	assert.ok(echo, 'the daemon echoes the mixer settings after a set')
+	assert.strictEqual(echo.args[0], 2, 'the daemon must report the drive the user entered')
+	const mixerLabel = host.statusBarText(MIXER_ITEM)
+	assert.ok(
+		String(mixerLabel).includes('drive 2.0'),
+		`the mixer item must read the echoed drive, it shows ${JSON.stringify(mixerLabel)}`,
+	)
+}
+
+// The command a CodeLens row would dispatch: its id plus the arguments the row carries.
+function commandRow(host, command, matches) {
+	const row = host
+		.codeLenses()
+		.find((lens) => lens.command?.command === command && matches(lens.command))
+	return row && { command: row.command.command, arguments: row.command.arguments ?? [] }
+}
+
+// Tempo values as the user sees them: the item's own 'N bpm' and any 'link N' claim beside it.
+function tempoValuesIn(label) {
+	const text = String(label ?? '')
+	const values = [...text.matchAll(/(\d+(?:\.\d+)?)\s*bpm/g)].map((match) => Number(match[1]))
+	const link = [...text.matchAll(/\blink\s+(\d+(?:\.\d+)?)/g)].map((match) => Number(match[1]))
+	return [...values, ...link]
+}
+
+function printWire(wire) {
+	console.log('--- OSC datagrams recorded on the wire ---')
+	for (const entry of wire.ledger) {
+		const arrow = entry.direction === 'send' ? 'gui -> daemon' : 'daemon -> gui'
+		console.log(`  ${arrow} ${entry.address} ${JSON.stringify(entry.args)} tags=${entry.tags}`)
+	}
+}
+
+main().then(
+	(code) => process.exit(code),
+	(error) => {
+		if (error instanceof WireSkip) {
+			console.log(`skip - e2e wire battery: ${error.message}`)
+			process.exit(0)
+		}
+		console.log(`not ok - e2e wire battery`)
+		console.log(`  ${error.stack || error.message}`)
+		process.exit(1)
+	},
+)

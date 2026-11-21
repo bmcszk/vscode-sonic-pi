@@ -27,3 +27,10 @@ package:
 install:
     just package
     code --install-extension /tmp/sonic-pi-dev.vsix --force
+
+# The e2e WIRE battery: real daemon, real extension build, real commands, asserted on the
+# OSC datagrams. Skips loudly when the real server tree is absent. This is the tier that
+# caught the drive dB-linear bug and the mute eval-order hole - keep it runnable.
+test-wire:
+    npm run build
+    node test/e2e/wire.js
