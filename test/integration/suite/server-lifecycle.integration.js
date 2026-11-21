@@ -76,10 +76,14 @@ suite('Server lifecycle', () => {
 		// daemon via the setDriveForTest seam (real OSC wire + statusbar item + fake handling).
 		const driveMark = host.mark()
 		host.extensionModule('source-runner/extension.js').setDriveForTest(1.5)
+		// The wire carries the 0..1 dB-linear amount upstream expects (gain = 0.25*16**amount):
+		// a 1.5 linear gain rides as amount log(1.5/0.25)/log(16) ~= 0.585 (the 2.0->4.0 fix).
 		await host.waitForMessage(
 			'/mixer-drive',
 			driveMark,
-			(message) => Math.abs(message.args[1] - 1.5) < 1e-6 && message.args[2] === 1,
+			(message) =>
+				Math.abs(message.args[1] - Math.log(1.5 / 0.25) / Math.log(16)) < 1e-6 &&
+				message.args[2] === 1,
 		)
 	})
 
@@ -112,18 +116,19 @@ suite('Server lifecycle', () => {
 		await host.sendControl('link-bpm', ['122.5'])
 		await host.sendControl('link-peers', ['3'])
 
-		// then: both tempos are known and differ - the label names the session tempo (what
-		// use_bpm code follows) AND the Link tempo the set commands drive
+		// then: ONE tempo - the file's (what use_bpm code follows); peers render beside it.
+		// Link's clock tempo (122.5) lives in the tooltip, never as a second value.
 		await host.waitUntil(
 			() =>
 				linkItem.text.includes('120 bpm') &&
-				linkItem.text.includes('link 122.5') &&
-				linkItem.text.includes('⇄3'),
-			'the item to follow the pushed link tempo and peer count',
+				linkItem.text.includes('⇄3') &&
+				!linkItem.text.includes('link '),
+			'the item to keep one tempo and follow the peer count',
 		)
 
-		// The prompt opens at the shown bpm (122.5), so accepting it is one keystroke and
-		// the suite never has to type into a DOM input box (same drive as the volume test).
+		// The prompt opens at the shown bpm (120 = the file tempo under the one-tempo rule),
+		// so accepting it is one keystroke and the suite never types into a DOM input box
+		// (same drive as the volume test). The set remains a Link-clock set.
 		const bpmMark = host.mark()
 		const prompted = vscode.commands.executeCommand('vscode-sonic-pi.setLinkBpm')
 		await host.delay(500)
@@ -136,7 +141,7 @@ suite('Server lifecycle', () => {
 				message.args.length > 3 &&
 				message.args[2] === 'link-bpm-set' &&
 				message.args[3] === 1 &&
-				String(message.args[1]).includes('set_link_bpm! 122.5'),
+				String(message.args[1]).includes('set_link_bpm! 120'),
 		)
 	})
 
