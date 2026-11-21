@@ -1,11 +1,11 @@
 ---
 # sonic-pi-mei4
 title: 'Epic: user-reported wave - per-cell lens, bpm honesty, drive truth, cue onboarding'
-status: completed
+status: in-progress
 type: epic
 priority: normal
 created_at: 2026-11-20T22:06:14Z
-updated_at: 2026-11-20T22:47:57Z
+updated_at: 2026-11-21T12:08:38Z
 ---
 
 # Epic: user-reported wave - per-cell lens, bpm honesty, drive truth, cue onboarding

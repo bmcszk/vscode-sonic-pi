@@ -1,11 +1,11 @@
 ---
 # sonic-pi-d3a6
 title: 'Bug: changing bpm in the status bar does nothing when playing a file with use_bpm'
-status: completed
+status: in-progress
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:26Z
-updated_at: 2026-11-20T22:47:41Z
+updated_at: 2026-11-21T12:08:23Z
 parent: sonic-pi-mei4
 ---
 
@@ -76,3 +76,75 @@ and needs a live experiment before shipping anything.
 - Commit d32bcec (code) + 7fb2fc2 (integration label follow-up).
 
 Residual: whether a run can ever retune numeric-use_bpm loops stays unproven (needs a live experiment); the label states the fact, not a promise.
+
+## VOIDED (user report, 2026-11-20 late)
+
+User re-tested the installed 7fb2fc2 build and reports the defect STILL
+reproduces: drive entered 2.0 still ends up wrong, and muting one cell
+still mutes all. The bpm item additionally must NOT show two different
+values (session + link) — the user wants ONE tempo, matching the file.
+
+The prior closure is voided pending re-investigation: the unit suites I
+wrote assert the SEND side and the pure functions, but the user's report
+proves the END-TO-END path still misbehaves in their real session. That
+is the same gap as before: tests that pass while the user-visible
+behavior is broken.
+
+Re-triage requirements (red-first against the REAL flow, not seams):
+- mute: reproduce with a real whole-file run and a real daemon; wire-ledger the actual messages a mute click produces in the USER's path (which may differ from the unit-fake path - e.g. codelens command args, notebook vs editor, dock mapping miss). Find why the per-cell resolution does not engage in the live session before writing any fix.
+- drive: capture the ACTUAL wire messages for one user entry of 2.0 in the live session (extension host log or a wire observer), not a unit stub. If the value doubles again, the mechanism is upstream of what I fixed; find it before coding.
+- bpm: user verdict is one tempo, in-file value wins; design the label/prompt accordingly (no dual display).
+
+## Re-triage findings (2026-11-21, orchestrator + live log forensics)
+
+The user's retest happened while their window was DEAF to daemon pushes:
+spider.log shows 3360 'Connection refused - send(2)' bursts (push sites
+/midi/*, /link-bpm, /mixer/settings, /incoming/osc, /flash refused at
+spider-server.rb:982-998) across 23:29-23:47 yesterday and 00:08-08:15+
+this morning. In a deaf window every UI state machine starves: mute rows
+render stale, drive/volume/bpm labels show stale values, and the mute
+CLICK still reaches the daemon (audio changes) but the LENS and item text
+never update. Several of the 'still broken' reports are consistent with
+that deafness rather than (only) the fixed code paths.
+
+CONFIRMED CODE DEFECT (mute, independent of deafness): the whole-file
+'eval' mapping runs in trackLiveRuns, which is REGISTERED BEFORE
+trackFlashRuns (extension.ts:410 vs 412). On the FIRST whole-file run
+after activation or a session reset, flashDocks.textOf('eval') returns
+undefined because the pendingRun dock is only consumed by
+flashDocks.runStarted in the LATER handler. Zero keys mapped -> the mute
+lens click hits stopCell's stop-all fallback -> mutes ALL. This is an
+order/persistence-fragile design; the fix must not depend on handler
+registration order or dock lifetime.
+
+bpm: user verdict is ONE value in the status bar (the file's/use_bpm
+tempo wins; Link only when the file has no tempo). Drop the dual display.
+
+drive: no live-session wire capture available (silent=1 suppresses the
+daemon log site); the shipped float-tag fix is verified by unit roundtrip,
+but the class 'user sees doubled value' remains unexplained. The
+discriminator must come from a REAL end-to-end test, not unit stubs.
+
+## STRUCTURAL FIX PLAN (improve testing FIRST - user directive)
+1. NEW end-to-end wire battery (test/e2e/): spawn the REAL daemon
+   (ruby, live ports), drive the REAL extension entry (out/extension.js
+   loaded in a harness like the vsix smoke), click the REAL commands
+   (mute via codelens args, drive via the bridge, bpm via setLinkBpm),
+   and assert on the WIRE (an OSC listener records every message) plus
+   the daemon's audio-side effects. No unit fakes for these three paths.
+   Red-first against the current build: the mute-eval-order hole and the
+   bpm dual-value display MUST fail there.
+2. Then fix: mute - capture cell keys at SEND time (send-time truth, not
+   dock/handler-order luck); mute on an unknown cell = no-op + message,
+   NEVER stop-all from a lens click. bpm - single tempo (session/use_bpm
+   wins; link only when no session tempo). drive - if the e2e reproduces
+   doubling, fix the found mechanism; if not, the e2e still pins the
+   absolute-set contract on the real daemon.
+3. Re-install via `just install`; the user retests on a fresh window.
+
+## Acceptance criteria (revised)
+- [ ] E2E wire battery exists and runs against a real daemon; all three paths covered; it FAILS red-first on the mute-eval hole and the bpm dual display before the fixes land
+- [ ] Mute on any lens click never emits /stop-all-jobs (wire-asserted in the e2e battery, real daemon)
+- [ ] Status bar shows exactly ONE tempo (file/use_bpm tempo when known, else Link) - user-verified single value
+- [ ] Drive: e2e asserts one user entry of 2.0 -> exactly one /mixer-drive(token, 2.0f, 1) and the daemon echo reports 2.0
+- [ ] Full gates green; `just install`; user retest requested with fresh window
