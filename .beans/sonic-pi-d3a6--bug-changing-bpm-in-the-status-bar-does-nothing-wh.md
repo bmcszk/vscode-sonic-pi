@@ -1,11 +1,11 @@
 ---
 # sonic-pi-d3a6
 title: 'Bug: changing bpm in the status bar does nothing when playing a file with use_bpm'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:26Z
-updated_at: 2026-11-21T12:08:23Z
+updated_at: 2026-11-21T12:54:42Z
 parent: sonic-pi-mei4
 ---
 
@@ -148,3 +148,13 @@ discriminator must come from a REAL end-to-end test, not unit stubs.
 - [ ] Status bar shows exactly ONE tempo (file/use_bpm tempo when known, else Link) - user-verified single value
 - [ ] Drive: e2e asserts one user entry of 2.0 -> exactly one /mixer-drive(token, 2.0f, 1) and the daemon echo reports 2.0
 - [ ] Full gates green; `just install`; user retest requested with fresh window
+
+## Proof of Work (rework, 2026-11-21)
+
+- User rule implemented: ONE tempo on the item - the file's/use_bpm tempo wins (sessionBpm ?? linkBpm in formatTempoLabel and getCurrentBpm); Link's clock tempo shows only when the file reported none. The dual display was removed.
+- Red-first: link-label.test.js + statusbar.test.js updated tests failed against the dual display ('$(watch) 90 bpm · link 124 · ⇄2' vs required single value), pass after.
+- REAL-DAEMON proof: e2e wire battery 'bpm: one set_link_bpm! run and one tempo on the item' GREEN (asserts exactly one set_link_bpm! /run-code with the silent link-bpm-set workspace AND exactly one tempo value rendered).
+- Integration: server-lifecycle tempo test updated to the one-tempo rule; full battery 43 passing exit 0.
+- Gates at final tip: unit 56 green; e2e 3/3 green; tsc/lint/format clean.
+
+Residual: retuning a RUNNING numeric-use_bpm loop from the item remains impossible upstream (no wire verb); the tooltip states the fact. A live experiment could revisit.

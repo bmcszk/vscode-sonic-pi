@@ -1,11 +1,11 @@
 ---
 # sonic-pi-mei4
 title: 'Epic: user-reported wave - per-cell lens, bpm honesty, drive truth, cue onboarding'
-status: in-progress
+status: completed
 type: epic
 priority: normal
 created_at: 2026-11-20T22:06:14Z
-updated_at: 2026-11-21T12:08:38Z
+updated_at: 2026-11-21T12:54:59Z
 ---
 
 # Epic: user-reported wave - per-cell lens, bpm honesty, drive truth, cue onboarding
@@ -46,3 +46,29 @@ User-visible outcomes:
 - cue panel: explains itself; bench send with no syncer says why instead of silence
 
 Residual: rebuilt vsix install for the user lands via `just install` immediately after this closure; PR dev4->dev3 remains the human merge.
+
+## Proof of Work (wave-2 closure, 2026-11-21)
+
+User retest reopened three bugs; this wave re-fixed all three with the
+testing tier that was missing:
+
+- e2e wire battery built (real daemon + real extension + real commands),
+  RED 3/3 on the pre-fix build, GREEN 3/3 after (test/e2e/wire.js,
+  `just test-wire`).
+- mute: send-time cell capture; lens clicks can never /stop-all-jobs
+  (9f69611) - proven on the real daemon.
+- bpm: ONE tempo on the item (file wins; Link only when file has none),
+  prompt prefill follows the same rule (8b9bc53) - proven on the real
+  daemon.
+- drive: ROOT CAUSE = upstream set_drive! is dB-linear (gain = 0.25 *
+  16**amount); the extension now converts linear gain -> amount at the
+  send seam (8b9bc53) - the REAL daemon echoes the entered value.
+
+Final-tip gates (062b0d7): unit battery 56 suites green; e2e wire 3/3
+green on the real daemon; integration 43 passing exit 0; tsc/lint/format
+clean; zero suppressions; budgets hold.
+
+Residual: the deaf-window infra class (spider push refusals seen in the
+user's logs) can still surface stale UI; tracked by the zombie-adopt
+lineage. User retest requested on the fresh install with a reloaded
+window.

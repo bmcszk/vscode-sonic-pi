@@ -1,11 +1,11 @@
 ---
 # sonic-pi-wx2f
 title: 'Task: e2e wire battery (real daemon + real extension paths for mute, bpm, drive)'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-11-21T12:08:34Z
-updated_at: 2026-11-21T12:08:38Z
+updated_at: 2026-11-21T12:54:42Z
 parent: sonic-pi-mei4
 ---
 
@@ -32,3 +32,13 @@ what leaves the wire and what the daemon does - not seams, not fakes.
 ## Skills for coder
 - /home/blaze/.agents/skills/coding-rules/SKILL.md - general coding rules
 - /home/blaze/.agents/skills/typescript/SKILL.md - TS/harness feel
+
+## Proof of Work (2026-11-21)
+
+- The battery exists and runs: node test/e2e/wire.js boots the REAL Sonic Pi 5 daemon (/usr/bin/ruby, /usr/lib/sonic-pi), loads the built out/extension.js under a vscode stub via the same settings seam, taps BOTH wire directions (push forwarder + send tap), drives the real user paths (whole-file run + Mute cell, status-bar bpm set, mixer drive entry), and asserts only on the wire and the daemon's echo.
+- Red-first delivered: on the pre-fix build it FAILED 3/3 (mute stop-all hole; dual-tempo display; drive 2.0 -> daemon echo 4) - those failures drove the three fixes. After the fixes: 'wire battery passed: 3 scenarios on the real daemon'.
+- Wired into just test-wire (npm run build + node test/e2e/wire.js); skips loudly when the real server tree is absent.
+- Runtime: under 60s wall (within the 90s budget).
+- Gates: tsc/lint/format clean; unit battery green; integration 43 passing exit 0.
+
+Residual: the battery covers the three reopened paths; extending it to volume/LPF/HPF is cheap follow-up once more user reports arrive.

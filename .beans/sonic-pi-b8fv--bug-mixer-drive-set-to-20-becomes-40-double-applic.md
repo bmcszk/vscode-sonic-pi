@@ -1,11 +1,11 @@
 ---
 # sonic-pi-b8fv
 title: 'Bug: mixer drive set to 2.0 becomes 4.0 (double-application or unit confusion)'
-status: in-progress
+status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:34Z
-updated_at: 2026-11-21T12:42:33Z
+updated_at: 2026-11-21T12:54:42Z
 parent: sonic-pi-mei4
 ---
 
@@ -180,3 +180,13 @@ before send. Decision recorded: convert at the seam (senders), keep the
 
 Evidence: e2e battery output (real daemon): gui->daemon /mixer-drive
 [token,2,1] tags=,ifi; daemon->gui /mixer/settings [4,1].
+
+## Proof of Work (rework, 2026-11-21)
+
+- ROOT CAUSE (proven on the real daemon by the e2e battery): upstream set_drive! is dB-linear over a 0..1 amount - gain = 0.25 * 16**amount (sound.rb:2409-2416). The extension sent its linear gain as that amount; 2.0 clamped to 1 => 0.25*16 = 4.0. Exactly the user's report.
+- Fix: senders convert linear gain -> amount (gainToDriveAmount, the exact inverse); parseDriveInput clamps to the 0.25..4.0 band the upstream Drive actually spans.
+- REAL-DAEMON proof: e2e wire battery 'drive' scenario GREEN - user entry 2.0 rides the wire as amount 0.75 (float-tagged) and the REAL daemon echoes /mixer/settings [2, 1]: the item reads drive 2.0. This is the tier that found what unit fakes could not (their daemon-side semantics were fabricated).
+- Integration drive assertion updated to the amount contract; full battery 43 passing exit 0.
+- Gates at final tip: unit 56 green; e2e 3/3 green; tsc/lint/format clean.
+
+Residual: the deaf-window infra class (spider push refusals observed in the user's logs) can still make ANY item show stale values; tracked under the zombie-adopt lineage.

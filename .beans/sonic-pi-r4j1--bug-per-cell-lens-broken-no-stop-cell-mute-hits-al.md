@@ -5,7 +5,7 @@ status: completed
 type: bug
 priority: normal
 created_at: 2026-11-20T21:09:15Z
-updated_at: 2026-11-21T12:34:16Z
+updated_at: 2026-11-21T12:54:42Z
 parent: sonic-pi-mei4
 ---
 
@@ -217,3 +217,12 @@ Gates: node test/run-unit.js 56 suites passed; npm run lint + format:check clean
 npx tsc clean; main.ts 994/1000 lines, all functions <100, zero suppressions. The
 integration battery was NOT run in this worktree.
 >>>>>>> fix/wave-2-lens-wave
+
+## Proof of Work (rework, 2026-11-21)
+
+- Red-first (real chain): test/unit/stopcell-eval-workspace.test.js 'the first whole-file run after activation' - pre-fix wire showed ['/stop-all-jobs'] where ['/stop-job'] is required; 4 of 5 tests failed before, all pass after (commit 9f69611).
+- Critical law enforced: stopCell NEVER falls back to /stop-all-jobs from a lens click - no live job = send nothing + warn; whole-session stop remains only on the file-level Stop path.
+- REAL-DAEMON proof: the e2e wire battery scenario 'mute: a Mute cell click stops that run, never the session' is GREEN against the real Sonic Pi 5 daemon (test/e2e/wire.js).
+- Gates at final tip: unit battery 56 suites green; e2e wire battery 3/3 green; integration 43 passing exit 0; tsc/lint/format clean; main.ts 994/1000.
+
+Residual: none for the mute path; the deaf-window infra problem (spider push refusals) is tracked by the zombie-adopt lineage and observed again in the user logs.
