@@ -1,10 +1,11 @@
 ---
 # sonic-pi-lvo0
 title: 'Epic: wave 3 - per-loop mute scoping + honest bpm coupling'
-status: todo
+status: completed
 type: epic
+priority: normal
 created_at: 2026-11-21T15:14:35Z
-updated_at: 2026-11-21T15:14:35Z
+updated_at: 2026-11-22T11:42:44Z
 ---
 
 # Epic: wave 3 - per-loop mute scoping + honest bpm coupling (user retest round 2, 2026-11-21)
@@ -48,3 +49,28 @@ updated_at: 2026-11-21T15:14:35Z
 - per-loop mute via per-block jobs (bug) - scratch probe first
 - bpm item disabled for use_bpm files (bug)
 - e2e battery wave-3 scenarios (task, blocks the fixes)
+
+## Session note (2026-11-21)
+The first scratch-probe attempt bound the real server's ports directly and
+its cleanup pkill killed the user's live daemon. Lesson recorded: probes
+must ONLY use the tap harness (isolated HOME + forwarded taps), never raw
+binds on the user's session ports. The user's window self-heals (cold boot
+on next play).
+
+## Proof of Work (wave-3 closure, 2026-11-22)
+
+All three children completed (scratch gate + two fixes + battery), each with red-first tests
+and real-daemon e2e proof.
+
+User-facing outcomes:
+- Mute cell on a whole-file play stops EXACTLY that cell's loop; the other loops keep
+  playing (per-block runs, proven on the real daemon: block B logged 36 more cycles while
+  block A went silent).
+- The tempo item explains itself instead of opening a dead input while a numeric use_bpm
+  file plays; it stays live for files without one.
+
+Final-tip gates (d620fd5): unit battery 57 suites green; e2e wire battery 5/5 green on the
+real daemon; integration 43 passing exit 0; tsc/lint/format clean; zero suppressions.
+
+Residual: the user retest is pending on the fresh install (just install runs next); the
+deaf-window infra class remains tracked by the zombie-adopt lineage.
