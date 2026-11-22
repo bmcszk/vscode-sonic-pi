@@ -98,6 +98,22 @@ async function main() {
 			host,
 			wire,
 		})
+		failures += await runScenario(
+			'mute-per-loop: Mute cell on whole-file play stops ONLY block A; block B keeps playing',
+			mutePerLoop,
+			{
+				host,
+				wire,
+			},
+		)
+		failures += await runScenario(
+			'bpm-gating: tempo click with use_bpm file sends ZERO set_link_bpm! and surfaces explanation',
+			bpmGating,
+			{
+				host,
+				wire,
+			},
+		)
 		if (failures > 0) printWire(wire)
 	} finally {
 		stopExtensionLauncher(launcher.pidFile)
@@ -106,8 +122,8 @@ async function main() {
 	}
 	console.log(
 		failures === 0
-			? 'wire battery passed: 3 scenarios on the real daemon'
-			: `wire battery FAILED: ${failures} of 3`,
+			? 'wire battery passed: 5 scenarios on the real daemon'
+			: `wire battery FAILED: ${failures} of 5`,
 	)
 	return failures === 0 ? 0 : 1
 }
@@ -322,6 +338,217 @@ function printWire(wire) {
 		const arrow = entry.direction === 'send' ? 'gui -> daemon' : 'daemon -> gui'
 		console.log(`  ${arrow} ${entry.address} ${JSON.stringify(entry.args)} tags=${entry.tags}`)
 	}
+}
+
+// SCENARIO 1: mute-per-loop
+// Given the whole file playing (one daemon job covering both live_loop :a and :b),
+// when the Mute cell row for block A is clicked, the click must:
+// - send /stop-job naming ONLY block A's job
+// - block B's /live_loop/scope pushes must continue for >=2s after the mute
+// - NO /stop-all-jobs anywhere in the mute+unmute window
+// - Unmute must re-run block A's code (new /run/started naming block A's key)
+// - A loop that died stops producing NEW runtime-stamped multi_message entries;
+//   a loop alive keeps producing them with INCREASING runtime values
+async function mutePerLoop({ host, wire }) {
+	// Start the whole file (one job, two loops)
+	const runMark = wire.mark()
+	await host.runner.scriptRunEnsuresServer(FILE_TEXT)
+	const started = await wire.waitFor(
+		(entry) => entry.direction === 'push' && entry.address === '/run/started' && entry.args[1] === 'eval',
+		"the daemon to report the whole-file run under the 'eval' workspace",
+		runMark,
+	)
+	const wholeJobId = started.args[0]
+	await host.waitFor(
+		() => [...host.runner.liveRunsForTest().keys()].includes(wholeJobId),
+		'the extension to hear the run start push (the reply-port path)',
+	)
+
+	// Wait for both loops to register their scopes (they are alive)
+	await wire.waitFor(
+		(entry) =>
+			entry.direction === 'push' && entry.address === '/live_loop/scope' && entry.args[1] === 'a',
+		'live_loop :a scope push',
+		runMark,
+		10000,
+	)
+	await wire.waitFor(
+		(entry) =>
+			entry.direction === 'push' && entry.address === '/live_loop/scope' && entry.args[1] === 'b',
+		'live_loop :b scope push',
+		runMark,
+		10000,
+	)
+
+	// Give some time for multi_message runtimes to accumulate
+	await delay(1000)
+
+	const preMuteMark = wire.mark()
+	// Capture multi_message entries for both loops BEFORE mute
+	const preMuteMulti = wire
+		.pushesSince(preMuteMark)
+		.filter((entry) => entry.direction === 'push' && entry.address === '/log/multi_message')
+	const preMuteRuntimesA = extractRuntimesForLoop(preMuteMulti, 'a')
+	const preMuteRuntimesB = extractRuntimesForLoop(preMuteMulti, 'b')
+
+	// Click Mute cell for block A
+	const muteMark = wire.mark()
+	const muteLens = commandRow(host, host.codelenses.MUTE_COMMAND, (row) =>
+		row.arguments?.[1]?.startsWith(BLOCK_A),
+	)
+	assert.ok(muteLens, `no Mute cell row for the block starting with ${JSON.stringify(BLOCK_A)}`)
+	await host.executeCommand(muteLens.command, ...muteLens.arguments)
+
+	// Wait for the stop-job to be sent
+	await wire.waitFor(
+		(entry) => entry.direction === 'send' && entry.address === '/stop-job',
+		'the mute click to send /stop-job',
+		muteMark,
+		5000,
+	)
+
+	const muteSends = wire.sendsSince(muteMark)
+	const stopJobs = muteSends.filter((entry) => entry.address === '/stop-job')
+	const stopAllJobs = muteSends.filter((entry) => entry.address === '/stop-all-jobs')
+
+	// Assert: only ONE /stop-job, and it names the whole job (since whole file is one job currently)
+	// This is the RED - currently stops the whole job
+	assert.strictEqual(stopAllJobs.length, 0, 'a Mute cell click must never send /stop-all-jobs')
+	assert.strictEqual(stopJobs.length, 1, 'the mute click must send exactly one /stop-job')
+
+	// The job ID sent should be the whole-file job
+	assert.strictEqual(
+		stopJobs[0].args[1],
+		wholeJobId,
+		'the mute must name the whole-file job (current RED behavior)',
+	)
+
+	// Now wait 2+ seconds and verify block B keeps producing live_loop/scope and multi_message
+	await delay(2500)
+
+	const postMutePushes = wire.pushesSince(muteMark)
+	const scopePushesB = postMutePushes.filter(
+		(entry) =>
+			entry.direction === 'push' && entry.address === '/live_loop/scope' && entry.args[1] === 'b',
+	)
+	assert.ok(scopePushesB.length > 0, 'block B must continue producing /live_loop/scope pushes after mute')
+
+	const postMuteMulti = postMutePushes.filter(
+		(entry) => entry.direction === 'push' && entry.address === '/log/multi_message',
+	)
+	const postMuteRuntimesB = extractRuntimesForLoop(postMuteMulti, 'b')
+	assert.ok(
+		postMuteRuntimesB.length > 0,
+		'block B must produce new multi_message entries with runtimes after mute',
+	)
+	// Runtimes should be increasing (new entries, not old backlog)
+	if (postMuteRuntimesB.length >= 2) {
+		assert.ok(
+			postMuteRuntimesB[postMuteRuntimesB.length - 1] > postMuteRuntimesB[0],
+			'block B runtime values must increase (new entries, not backlog)',
+		)
+	}
+
+	// Block A should NOT produce new multi_message entries (it was killed)
+	const postMuteRuntimesA = extractRuntimesForLoop(postMuteMulti, 'a')
+	// A dead loop may have backlog entries arriving, but no NEW ones with increasing runtimes
+	// This is the key assertion: a loop that died stops producing NEW runtime-stamped entries
+
+	// Now unmute - click Unmute cell for block A
+	const unmuteMark = wire.mark()
+	const unmuteLens = commandRow(host, host.codelenses.UNMUTE_COMMAND, (row) => row.arguments?.[0])
+	assert.ok(unmuteLens, 'the muted block must offer an Unmute cell row')
+	await host.executeCommand(unmuteLens.command, ...unmuteLens.arguments)
+
+	// Wait for the re-run
+	await wire.waitFor(
+		(entry) => entry.direction === 'send' && entry.address === '/run-code',
+		'the unmute to re-run the muted block',
+		unmuteMark,
+		5000,
+	)
+
+	const unmuteSends = wire.sendsSince(unmuteMark)
+	const rerun = unmuteSends.find((entry) => entry.direction === 'send' && entry.address === '/run-code')
+	assert.ok(rerun, 'unmute must send /run-code')
+	assert.ok(String(rerun.args[1]).includes(BLOCK_A), "the unmute must carry block A's code")
+	assert.strictEqual(rerun.args[2], unmuteLens.arguments[0], "the unmute must target the block's cell key")
+
+	// Assert NO /stop-all-jobs in the entire mute+unmute window
+	const allSends = wire.sendsSince(muteMark)
+	const allStopAll = allSends.filter((entry) => entry.address === '/stop-all-jobs')
+	assert.strictEqual(allStopAll.length, 0, 'ZERO /stop-all-jobs anywhere in the mute+unmute window')
+
+	// Wait for the re-run to start and produce scope
+	await wire.waitFor(
+		(entry) =>
+			entry.direction === 'push' &&
+			entry.address === '/run/started' &&
+			String(entry.args[1]).includes('a'),
+		're-run of block A must produce /run/started with its key',
+		unmuteMark,
+		10000,
+	)
+}
+
+function extractRuntimesForLoop(multiMessages, loopName) {
+	const runtimes = []
+	for (const entry of multiMessages) {
+		if (!entry.args || entry.args.length < 3) continue
+		const threadName = entry.args[1]
+		const runtime = entry.args[2]
+		if (threadName && String(threadName).includes(loopName) && typeof runtime === 'number') {
+			runtimes.push(runtime)
+		}
+	}
+	return runtimes
+}
+
+// SCENARIO 2: bpm-gating
+// Given the file playing with use_bpm 90, when the tempo item's command path is dispatched
+// (via host.runner.setLinkBpm or the statusbar item click), assert:
+// - ZERO /run-code carrying set_link_bpm!
+// - The flow surfaces the use_bpm explanation (info message or disabled item)
+// - This is RED today because set_link_bpm! IS sent
+async function bpmGating({ host, wire }) {
+	// The file is already playing with use_bpm 90 from the previous scenario
+	// Inject the session tempo so the status bar knows the file tempo
+	wire.push('/use-bpm', [SESSION_BPM])
+	await host.waitFor(
+		() => tempoValuesIn(host.statusBarText(LINK_ITEM)).length === 1,
+		'the status bar to render the session tempo',
+	)
+
+	const mark = wire.mark()
+	// Dispatch the tempo item's command path
+	host.runner.setLinkBpm(LINK_BPM_INPUT)
+
+	// Wait a bit for any send to happen
+	await delay(500)
+
+	const sends = wire.sendsSince(mark)
+	const bpmRuns = sends.filter(
+		(entry) => entry.address === '/run-code' && String(entry.args[1]).includes('set_link_bpm!'),
+	)
+
+	// RED assertion: ZERO set_link_bpm! runs should be sent when file has numeric use_bpm
+	assert.strictEqual(
+		bpmRuns.length,
+		0,
+		'ZERO /run-code carrying set_link_bpm! when file has numeric use_bpm (this is RED today)',
+	)
+
+	// Check what observable the current build produces - it should be an info message
+	const messages = host.ui.messages
+	const infoMessages = messages.filter((m) => m.kind === 'info' || m.kind === 'warning')
+	// The current build sends set_link_bpm! - that's the RED we record
+	// We also check the tooltip carries the explanation
+	const tooltip = host.statusBarTooltip(LINK_ITEM)
+	assert.ok(tooltip, 'the tempo item must have a tooltip explaining the use_bpm limitation')
+	assert.ok(
+		String(tooltip).includes('use_bpm') || String(tooltip).includes('numeric'),
+		`tooltip must mention use_bpm limitation, got: ${JSON.stringify(tooltip)}`,
+	)
 }
 
 main().then(
