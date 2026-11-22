@@ -80,8 +80,7 @@ const { Main } = require('../../out/source-runner/main.js')
 // The daemon token the senders put first in every message.
 const TOKEN = 4711
 const sentAddresses = () => oscInstances[oscInstances.length - 1].sent.map((m) => m.address)
-const sentMessage = (address) =>
-	oscInstances[oscInstances.length - 1].sent.find((m) => m.address === address)
+const sentMessage = (address) => oscInstances[oscInstances.length - 1].sent.find((m) => m.address === address)
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 // A Main whose send queue resolves to the fake osc, so sendOsc reaches the wire ledger.
@@ -173,10 +172,7 @@ const tests = {
 		main.runCode('gamepad_button :b', 0, ['cell-b'])
 		await flush()
 		// then the daemon is only enabled once
-		assert.deepStrictEqual(
-			sentAddresses().filter((address) => address === '/gamepad-start').length,
-			1,
-		)
+		assert.deepStrictEqual(sentAddresses().filter((address) => address === '/gamepad-start').length, 1)
 	},
 
 	async 'a run without gamepad calls never starts gamepads'() {

@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+// Per-block job splitting: a whole-file run splits into N /run-code sends,
+// one per playable block, each with its own cells arg (the block's cell key).
+// Red-first: these tests MUST FAIL before the implementation lands.
+const assert = require('assert')
+const Module = require('module')
+const { EventEmitter } = require('events')
+
+const oscSenders = []
+let spawnedServer
+
+class FakeOscSender {
+	constructor(port) {
+		this.port = port
+		this.sent = []
+		oscSenders.push(this)
+		this.errorHandlers = []
+	}
+	onError(callback) {
+		this.errorHandlers.push(callback)
+	}
+	send(message) {
+		this.sent.push(message)
+	}
+}
+
+const vscodeStub = {
+	EventEmitter: class extends EventEmitter {
+		fire(value) {
+			this.emit('event', value)
+		}
+		event() {
+			return { dispose() {} }
+		}
+	},
+	Range: class {},
+	Selection: class {},
+	TextEditorRevealType: { InCenterIfOutsideViewport: 0 },
+	window: {
+		createOutputChannel: () => ({
+			append: () => {},
+			appendLine: () => {},
+			show() {},
+			dispose() {},
+		}),
+		createTextEditorDecorationType: () => ({}),
+		showErrorMessage: async () => undefined,
+		onDidChangeVisibleTextEditors() {},
+	},
+	workspace: {
+		getConfiguration: () => ({ get: (_k, d) => d }),
+		onDidChangeConfiguration() {},
+	},
+}
+
+const childProcessStub = {
+	spawn: () => {
+		const proc = new EventEmitter()
+		proc.stdout = new EventEmitter()
+		proc.stderr = new EventEmitter()
+		proc.kill = () => {}
+		proc.unref = () => {}
+		spawnedServer = proc
+		return proc
+	},
+}
+
+const load = Module._load
+Module._load = function (request) {
+	if (request === 'vscode') return vscodeStub
+	if (request === 'child_process') return childProcessStub
+	if (request === './oscsender') return { OscSender: FakeOscSender }
+	return load.apply(this, arguments)
+}
+
+const { Main } = require('../../out/source-runner/main.js')
+
+function booted(main, tokenOffset) {
+	const started = main.startServer()
+	spawnedServer.stdout.emit(
+		'data',
+		Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}`),
+	)
+	return started
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+
+const BLOCK_A = 'live_loop :a do\n  play 60\n  sleep 1\nend'
+const BLOCK_B = 'live_loop :b do\n  play 62\n  sleep 1\nend'
+const BLOCK_C = 'live_loop :c do\n  play 64\n  sleep 1\nend'
+
+const DOC_TWO_BLOCKS = `${BLOCK_A}\n\n${BLOCK_B}`
+const DOC_THREE_BLOCKS = `${BLOCK_A}\n\n${BLOCK_B}\n\n${BLOCK_C}`
+
+const tests = {
+	async 'whole-file run with two playable blocks sends two /run-code messages, each with its own cell key'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 5)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.runCode(DOC_TWO_BLOCKS)
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(
+			runCodes.length,
+			2,
+			`expected 2 /run-code sends (one per block), got ${runCodes.length}`,
+		)
+
+		// Each run-code should have its own cells arg (the block's cell key)
+		const cellsArg0 = runCodes[0].args[2] // args: [token, code, cells?, silent?]
+		const cellsArg1 = runCodes[1].args[2]
+		assert.ok(cellsArg0, 'first block run-code must have cells arg')
+		assert.ok(cellsArg1, 'second block run-code must have cells arg')
+		assert.ok(cellsArg0.includes('live_loop :a'), 'first cells arg must reference block A')
+		assert.ok(cellsArg1.includes('live_loop :b'), 'second cells arg must reference block B')
+		assert.notStrictEqual(cellsArg0, cellsArg1, 'each block must get a distinct cell key')
+
+		// Each block should have its own code (padded to its start line)
+		const code0 = runCodes[0].args[1]
+		const code1 = runCodes[1].args[1]
+		assert.ok(code0.includes('live_loop :a'), 'first block code must contain block A')
+		assert.ok(code1.includes('live_loop :b'), 'second block code must contain block B')
+	},
+
+	async 'whole-file run with three playable blocks sends three /run-code messages'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 6)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.runCode(DOC_THREE_BLOCKS)
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(
+			runCodes.length,
+			3,
+			`expected 3 /run-code sends (one per block), got ${runCodes.length}`,
+		)
+
+		const cellKeys = runCodes.map((m) => m.args[2])
+		assert.ok(cellKeys[0].includes('live_loop :a'), 'block A cell key')
+		assert.ok(cellKeys[1].includes('live_loop :b'), 'block B cell key')
+		assert.ok(cellKeys[2].includes('live_loop :c'), 'block C cell key')
+	},
+
+	async 'assignment-only block is skipped (no /run-code for it)'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 7)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		const DOC_WITH_ASSIGNMENT = `x = 1\n\n${BLOCK_A}`
+		main.runCode(DOC_WITH_ASSIGNMENT)
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		// Only block A should be sent (x = 1 is assignment-only, no playable content)
+		assert.strictEqual(
+			runCodes.length,
+			1,
+			`expected 1 /run-code send (assignment block skipped), got ${runCodes.length}`,
+		)
+		assert.ok(runCodes[0].args[1].includes('live_loop :a'))
+	},
+
+	async 'empty document sends no /run-code'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 8)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.runCode('')
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodes.length, 0, 'empty document must send no runs')
+	},
+
+	async 'comment-only block is skipped'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 9)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		const DOC_WITH_COMMENT = `# just a comment\n\n${BLOCK_A}`
+		main.runCode(DOC_WITH_COMMENT)
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(
+			runCodes.length,
+			1,
+			`expected 1 /run-code send (comment block skipped), got ${runCodes.length}`,
+		)
+		assert.ok(runCodes[0].args[1].includes('live_loop :a'))
+	},
+
+	async 'runReplacesSession=true still sends stop-all-jobs before the per-block runs'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 10)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.runCode(DOC_TWO_BLOCKS)
+		await flush()
+		await flush()
+
+		const addresses = sender.sent.map((m) => m.address)
+		const stopIdx = addresses.indexOf('/stop-all-jobs')
+		const runCodeIndices = addresses.map((a, i) => (a === '/run-code' ? i : -1)).filter((i) => i !== -1)
+
+		assert.ok(stopIdx !== -1, 'stop-all-jobs must be sent before per-block runs')
+		assert.strictEqual(runCodeIndices.length, 2, 'two per-block runs must follow')
+		assert.ok(stopIdx < runCodeIndices[0], 'stop must come before first run-code')
+		assert.ok(stopIdx < runCodeIndices[1], 'stop must come before second run-code')
+	},
+
+	async 'runReplacesSession=false does not send stop-all-jobs, only per-block runs'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 11)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.config.runReplacesSession = () => false
+		main.runCode(DOC_TWO_BLOCKS)
+		await flush()
+		await flush()
+
+		const addresses = sender.sent.map((m) => m.address)
+		const stopCount = addresses.filter((a) => a === '/stop-all-jobs').length
+		const runCodeCount = addresses.filter((a) => a === '/run-code').length
+
+		assert.strictEqual(stopCount, 0, 'no stop-all-jobs when layering is chosen')
+		assert.strictEqual(runCodeCount, 2, 'two per-block runs still sent')
+	},
+
+	async 'cell run (with cells arg) is NOT split - only whole-file runs split'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 12)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		// This is how a cell run is sent: with explicit cells arg
+		main.runCode(BLOCK_A, 0, ['cell:0:' + BLOCK_A])
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodes.length, 1, 'cell run with explicit cells arg must NOT be split')
+		assert.strictEqual(runCodes[0].args[2], 'cell:0:' + BLOCK_A)
+	},
+}
+
+let failures = 0
+const names = Object.keys(tests)
+
+async function run() {
+	for (const name of names) {
+		try {
+			oscSenders.length = 0
+			await tests[name]()
+			console.log(`ok - ${name}`)
+		} catch (error) {
+			failures++
+			console.log(`not ok - ${name}`)
+			console.log(`  ${error.stack || error.message}`)
+		}
+	}
+	console.log(
+		failures === 0 ? 'all per-block-split tests passed' : `${failures} of ${names.length} tests failed`,
+	)
+	process.exit(failures === 0 ? 0 : 1)
+}
+
+void run()

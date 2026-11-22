@@ -323,7 +323,9 @@ function createExtensionHost({ settings, documentPath, documentText }) {
 		},
 		extensions: {
 			getExtension: (id) =>
-				id === EXTENSION_ID ? { id: EXTENSION_ID, activate: async () => extension.activate() } : undefined,
+				id === EXTENSION_ID
+					? { id: EXTENSION_ID, activate: async () => extension.activate() }
+					: undefined,
 		},
 		env: { openExternal: async () => true },
 	}

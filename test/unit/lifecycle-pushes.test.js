@@ -199,9 +199,7 @@ async function run() {
 		}
 	}
 	console.log(
-		failures === 0
-			? 'all lifecycle push tests passed'
-			: `${failures} of ${names.length} tests failed`,
+		failures === 0 ? 'all lifecycle push tests passed' : `${failures} of ${names.length} tests failed`,
 	)
 	process.exit(failures === 0 ? 0 : 1)
 }

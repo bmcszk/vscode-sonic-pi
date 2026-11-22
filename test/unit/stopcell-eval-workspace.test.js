@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// stopCell behavior with 'eval' workspace mapping: when a whole-file run maps to cell keys,
-// stopCell should find the job and send /stop-job, never /stop-all-jobs.
+// stopCell behavior with per-block jobs: when a whole-file run is split into per-block runs,
+// each block gets its own job with its own cell key workspace. stopCell finds the job and
+// sends /stop-job, never /stop-all-jobs.
 const assert = require('assert')
 
 const Module = require('module')
@@ -98,7 +99,7 @@ const BLOCK_A = 'live_loop :a do\n  play 60\nend'
 const BLOCK_B = 'live_loop :b do\n  play 62\nend'
 
 const tests = {
-	async 'stopCell with eval-mapped workspace (cellKeyA|cellKeyB) sends stop-job not stop-all-jobs'() {
+	async 'stopCell with per-block workspace (cellKey) sends stop-job not stop-all-jobs'() {
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -107,12 +108,11 @@ const tests = {
 		main.portsInitalizedResolver(fakeOsc())
 
 		const cellKeyA = cellKeyFor(0, BLOCK_A)
-		const cellKeyB = cellKeyFor(4, BLOCK_B)
 
-		// A joint run of both blocks names them both on the wire, so its job carries both keys.
+		// A per-block run names its cell key on the wire, so its job carries that key.
 		fakeOsc().fire('/run/started', {
 			address: '/run/started',
-			args: [1, `${cellKeyA}|${cellKeyB}`],
+			args: [1, cellKeyA],
 		})
 
 		main.stopCell([cellKeyA])
@@ -123,16 +123,16 @@ const tests = {
 		// Should send /stop-job for job 1, NOT /stop-all-jobs
 		assert.ok(
 			addresses.includes('/stop-job'),
-			'stopCell for mapped cell must send /stop-job, got: ' + addresses.join(',')
+			'stopCell for mapped cell must send /stop-job, got: ' + addresses.join(','),
 		)
 		assert.ok(
 			!addresses.includes('/stop-all-jobs'),
-			'stopCell must NOT send /stop-all-jobs for a tracked cell'
+			'stopCell must NOT send /stop-all-jobs for a tracked cell',
 		)
 		const stopJob = fakeOsc().sent.find((m) => m.address === '/stop-job')
 		assert.deepStrictEqual(stopJob.args, ['test-uuid', 1])
 	},
-	async 'the first whole-file run after activation: send, eval start, mute click sends stop-job'() {
+	async 'whole-file run splits into per-block runs; mute on block A stops only that job'() {
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -140,32 +140,30 @@ const tests = {
 		main.setupOscReceiver()
 		main.portsInitalizedResolver(fakeOsc())
 
-		// given a file Run - the whole buffer, no cells arg - on a window that has not run yet,
-		// so no dock exists for the file: only the send itself can remember what the run plays
+		// given a file Run - the whole buffer with two blocks
 		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
 		await flush()
-		const runCode = fakeOsc().sent.find((m) => m.address === '/run-code')
-		assert.strictEqual(runCode.args.length, 2, 'a whole-file run carries no workspace of its own')
+
+		// Should send two /run-code messages, each with its cell key
+		const runCodes = fakeOsc().sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodes.length, 2, 'whole-file run splits into two per-block runs')
+		assert.ok(runCodes[0].args[2]?.includes('live_loop :a'), 'first run has block A cell key')
+		assert.ok(runCodes[1].args[2]?.includes('live_loop :b'), 'second run has block B cell key')
 		fakeOsc().sent.length = 0
 
-		// when the daemon names that run under its default workspace
-		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, 'eval'] })
+		// when the daemon names those runs under their cell key workspaces
+		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, cellKeyFor(0, BLOCK_A)] })
+		fakeOsc().fire('/run/started', { address: '/run/started', args: [2, cellKeyFor(4, BLOCK_B)] })
 		await flush()
 
 		// and the lens mute of block A names block A's key
 		const stopped = main.stopCell([cellKeyFor(0, BLOCK_A)])
 		await flush()
 
-		// then that run's job dies and nothing else: no whole-session stop on the wire
-		assert.deepStrictEqual(
-			sentAddresses(),
-			['/stop-job'],
-			'a whole-file run maps to its blocks, so the mute stops only that job'
-		)
+		// then only block A's job dies: /stop-job for job 1, NOT /stop-all-jobs
+		assert.deepStrictEqual(sentAddresses(), ['/stop-job'], 'per-block mute stops only that block job')
 		assert.deepStrictEqual(fakeOsc().sent[0].args, ['test-uuid', 1])
 		assert.strictEqual(stopped, true, 'block A plays a live job, so the mute stopped it')
-		// The lens reads the same keys: both playing blocks can offer a stop for that one job.
-		assert.deepStrictEqual(main.cellKeysOf(1), [cellKeyFor(0, BLOCK_A), cellKeyFor(4, BLOCK_B)])
 	},
 	async 'a previous run going quiet between the send and its start keeps the captured keys'() {
 		oscInstances.length = 0
@@ -182,8 +180,9 @@ const tests = {
 		fakeOsc().fire('/runs/all-completed', { address: '/runs/all-completed', args: [] })
 		fakeOsc().sent.length = 0
 
-		// when the new run is then named
-		fakeOsc().fire('/run/started', { address: '/run/started', args: [2, 'eval'] })
+		// when the new run's blocks are then named
+		fakeOsc().fire('/run/started', { address: '/run/started', args: [2, cellKeyFor(0, BLOCK_A)] })
+		fakeOsc().fire('/run/started', { address: '/run/started', args: [3, cellKeyFor(4, BLOCK_B)] })
 		await flush()
 
 		// then its blocks still map to it, so the mute stops that job and not the session

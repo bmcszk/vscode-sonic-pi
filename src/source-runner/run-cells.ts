@@ -4,6 +4,8 @@
 // keys when it sends the run and the first job it reports claims them: sending is the only moment
 // both the code and the run are in hand, and the dock of a file run does not exist yet on the first
 // play after activation - reading it there mapped no cell and let a mute reach the session stop.
+import { blocksOf, cellKeyFor, hasPlayableLine, isAssignmentOnly } from '../codelenses'
+
 export const DAEMON_DEFAULT_WORKSPACE = 'eval'
 const CELL_KEY_SEPARATOR = '|'
 
@@ -16,3 +18,23 @@ export const workspaceCells = (workspace: string, pending: string[]): string => 
 
 // The cell keys a live job plays.
 export const cellsOfRun = (joined: string | undefined): string[] => joined?.split(CELL_KEY_SEPARATOR) ?? []
+
+// The playable blocks a whole-file run is split into: each one is sent as its own /run-code with
+// its own cell key as workspace, so every live_loop gets its own daemon job and a per-cell mute
+// stops exactly that loop instead of the whole session. A block with no playable line (comments,
+// settings, assignment-only locals) would run as nothing, so it is left out.
+export interface WholeFileBlock {
+	line: number
+	cellKey: string
+	paddedCode: string
+}
+
+export function wholeFileBlocks(text: string): WholeFileBlock[] {
+	return blocksOf(text)
+		.filter((block) => hasPlayableLine(block.text) && !isAssignmentOnly(block.text))
+		.map((block) => ({
+			line: block.line,
+			cellKey: cellKeyFor(block.line, block.text),
+			paddedCode: '#\n'.repeat(block.line) + block.text,
+		}))
+}

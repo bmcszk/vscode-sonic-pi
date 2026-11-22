@@ -115,7 +115,10 @@ const tests = {
 		assert.strictEqual(runs[0].args[0], TOKEN)
 		assert.match(String(runs[0].args[1]), /set_global_timewarp! 2\b/)
 		assert.deepStrictEqual(runs[0].args.slice(2), ['timewarp-set', 1], 'workspace + silent flag')
-		assert.deepStrictEqual(sent().map((message) => message.address), ['/run-code'])
+		assert.deepStrictEqual(
+			sent().map((message) => message.address),
+			['/run-code'],
+		)
 	},
 
 	async 'the accepted range bounds are inclusive'() {
@@ -156,9 +159,7 @@ async function run() {
 			console.log(`  ${error.message}`)
 		}
 	}
-	console.log(
-		failures === 0 ? 'all timewarp tests passed' : `${failures} of ${names.length} tests failed`,
-	)
+	console.log(failures === 0 ? 'all timewarp tests passed' : `${failures} of ${names.length} tests failed`)
 	process.exit(failures === 0 ? 0 : 1)
 }
 

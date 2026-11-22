@@ -147,10 +147,7 @@ const tests = {
 			[42, 'set_link_bpm! 124', 'link-bpm-set', 1],
 			'the silent flag (args[3]=1) only takes effect with a workspace argument present',
 		)
-		assert.ok(
-			!addresses.includes('/stop-all-jobs'),
-			'a bpm set must not kill the playing session',
-		)
+		assert.ok(!addresses.includes('/stop-all-jobs'), 'a bpm set must not kill the playing session')
 	},
 	async 'setLinkBpm rejects bpm outside 20..999 client-side'() {
 		const main = wiredMain()
@@ -211,7 +208,9 @@ async function run() {
 			console.log(`  ${error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'all link status tests passed' : `${failures} of ${names.length} tests failed`)
+	console.log(
+		failures === 0 ? 'all link status tests passed' : `${failures} of ${names.length} tests failed`,
+	)
 	process.exit(failures === 0 ? 0 : 1)
 }
 

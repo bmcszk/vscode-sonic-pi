@@ -153,14 +153,14 @@ export function getPlayableCellKeys(text: string): string[] {
 	return cellBlocksOf(text).map((block) => cellKeyFor(block.line, block.text))
 }
 
-function hasPlayableLine(blockText: string): boolean {
+export function hasPlayableLine(blockText: string): boolean {
 	return blockText.split(/\r?\n/).some((raw) => {
 		const line = raw.trim()
 		return line !== '' && !line.startsWith('#') && !SETTING_LINE.test(line)
 	})
 }
 
-function isAssignmentOnly(blockText: string): boolean {
+export function isAssignmentOnly(blockText: string): boolean {
 	const codeLines = codeLinesOf(blockText)
 	return codeLines.length > 0 && codeLines.every((line) => ASSIGNMENT_LINE.test(line))
 }
@@ -190,7 +190,7 @@ function codeLens(line: number, title: string, command: string, args?: (string |
 	return new vscode.CodeLens(new vscode.Range(line, 0, line, 0), { title, command, arguments: args })
 }
 
-function blocksOf(text: string): SonicPiBlock[] {
+export function blocksOf(text: string): SonicPiBlock[] {
 	const blocks: SonicPiBlock[] = []
 	let current: { line: number; lines: string[] } | undefined
 

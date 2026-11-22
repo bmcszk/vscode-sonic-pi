@@ -41,14 +41,13 @@ import {
 	DaemonExitRoute,
 } from '../attach'
 import { classifyReplyPortHolder, holderSubject } from '../port-holder'
-import { getPlayableCellKeys } from '../codelenses'
 import { shouldAutoStartGamepad, shouldAutoStartMidi } from '../midi'
 import { Range, TextEditor, window } from 'vscode'
 import { registerOscHandlers } from './osc-handlers'
 import { LiveLoopScopeStore } from '../live-loop-scope'
 import * as senders from './senders'
 import * as events from './main-events'
-import { cellsOfRun } from './run-cells'
+import { cellsOfRun, wholeFileBlocks } from './run-cells'
 
 // OSC payloads from the Sonic Pi daemon: integer fields and text fields.
 type OscArg = number | string
@@ -183,7 +182,6 @@ export class Main {
 	})
 	constructor() {
 		this.initializePaths()
-
 		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
 
 		this.initializeOutputChannels()
@@ -196,7 +194,6 @@ export class Main {
 		this.cuesOutput.show()
 		this.logOutput.show()
 	}
-
 	private initializePaths() {
 		this.platform = os.platform()
 		if (this.platform === 'win32') {
@@ -218,7 +215,6 @@ export class Main {
 		if (this.config.commandPath()) {
 			this.rubyPath = this.config.commandPath()
 		}
-
 		console.log('Using Sonic Pi root directory: ' + this.rootPath)
 		console.log('Using ruby: ' + this.rubyPath)
 
@@ -227,7 +223,6 @@ export class Main {
 		if (this.platform === 'win32') {
 			this.daemonLauncherPath = this.rootPath + '/app/server/ruby/bin/daemon.rb'
 		}
-
 		this.spUserPath = this.sonicPiHomePath() + '/.sonic-pi'
 		this.samplePath = this.rootPath + '/etc/samples'
 		this.spUserTmpPath = this.spUserPath + '/.writableTesterPath'
@@ -237,7 +232,6 @@ export class Main {
 		this.serverOutputLogPath = this.logPath + '/server-output.log'
 
 		this.guiLogPath = this.logPath + '/gui.log'
-
 		this.processLogPath = this.logPath + '/processes.log'
 		this.scsynthLogPath = this.logPath + '/scsynth.log'
 
@@ -247,7 +241,6 @@ export class Main {
 
 		this.serverListenToGuiPort = -1
 		this.serverOscCuesPort = -1
-
 		this.serverSendToGuiPort = -1
 
 		this.scsynthPort = -1
@@ -256,7 +249,6 @@ export class Main {
 		if (!fs.existsSync(this.logPath)) {
 			fs.mkdirSync(this.logPath, { recursive: true })
 		}
-
 		this.serverStarted = false
 		this.midiAutoStartSent = false
 		this.gamepadAutoStartSent = false
@@ -308,7 +300,6 @@ export class Main {
 			}
 		})
 	}
-
 	// Some installs nest the ruby server under app/ (pacman, Windows); others keep it at the root.
 	daemonLauncherPathFor(rootPath: string): string {
 		const appLayoutPath = rootPath + '/app/server/ruby/bin/daemon.rb'
@@ -333,7 +324,6 @@ export class Main {
 	sonicPiHomePath() {
 		return os.homedir()
 	}
-
 	// Fire-and-forget boot with its failure surfaced: an auto-boot that fails must show in
 	// the Server log via the standard restart flow, not die as an unhandled rejection.
 	startServerReported(): void {
@@ -350,7 +340,6 @@ export class Main {
 		this.serverStarted = true
 
 		this.logOutput.appendLine('Will start server')
-
 		try {
 			await this.connectToServer()
 		} catch (error) {
@@ -774,9 +763,22 @@ export class Main {
 		opts: { replaceSession?: boolean; silent?: boolean } = {},
 	) {
 		const replaceSession = opts.replaceSession !== false
-		// A whole-file send carries no cells and the daemon names it 'eval', not its blocks: capture
-		// those blocks' keys here, the one moment the code is in hand. A cell run names its own keys.
-		this.pendingRunCells = offset === 0 && cells.length === 0 ? getPlayableCellKeys(code) : []
+		// Whole-file run: one /run-code per playable block, each under its own cell key, so every
+		// live_loop is its own daemon job and a per-cell mute stops exactly that loop.
+		if (offset === 0 && cells.length === 0) {
+			const blocks = wholeFileBlocks(code)
+			if (blocks.length === 0) return // nothing playable went out
+			this.pendingRunCells = blocks.map((block) => block.cellKey)
+			// One session stop before the whole generation, as a single whole-file run used to do.
+			if (replaceSession && this.config.runReplacesSession()) this.stopAllJobs()
+			for (const block of blocks) {
+				this.runCode(block.paddedCode, block.line, [block.cellKey], {
+					replaceSession: false,
+					silent: opts.silent,
+				})
+			}
+			return
+		}
 		// The offset is the editor line the code starts on, and 0 when the whole buffer goes out. The safe-mode prefix is compensated by the runtime's firstline, so the padding lands one-to-one on the editor lines.
 		if (offset > 0) {
 			code = '#\n'.repeat(offset) + code

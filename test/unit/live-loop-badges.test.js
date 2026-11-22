@@ -8,7 +8,8 @@ const Module = require('module')
 // needs a vscode stub; nothing in this suite touches the decorator.
 const load = Module._load
 Module._load = function (request) {
-	if (request === 'vscode') return { window: { createTextEditorDecorationType: () => ({ dispose() {} }) }, Range: class {} }
+	if (request === 'vscode')
+		return { window: { createTextEditorDecorationType: () => ({ dispose() {} }) }, Range: class {} }
 	return load.apply(this, arguments)
 }
 

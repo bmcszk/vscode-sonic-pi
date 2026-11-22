@@ -365,11 +365,7 @@ const tests = {
 		)
 		// and the fresh generation announces itself: the boot reports 'running' and the fresh
 		// daemon's own /spider/ready reports it again for the new generation
-		assert.deepStrictEqual(
-			states,
-			['stopped', 'running', 'running'],
-			`fresh boot reports, got ${states}`,
-		)
+		assert.deepStrictEqual(states, ['stopped', 'running', 'running'], `fresh boot reports, got ${states}`)
 		assert.deepStrictEqual(errorsShown, [], 'the mid-shutdown push shows no error')
 	},
 }
@@ -390,9 +386,7 @@ async function runTests() {
 		}
 	}
 	console.log(
-		failures === 0
-			? 'all graceful exit tests passed'
-			: `${failures} of ${names.length} tests failed`,
+		failures === 0 ? 'all graceful exit tests passed' : `${failures} of ${names.length} tests failed`,
 	)
 	return failures === 0 ? 0 : 1
 }

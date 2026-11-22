@@ -136,7 +136,11 @@ const tests = {
 			const message = sent('/mixer-drive')
 			assert.ok(message, 'expected a /mixer-drive message for ' + amp)
 			assert.strictEqual(message.args[1], amp, 'amp roundtrip exact for ' + amp)
-			assert.strictEqual(message.types[1], 'f', 'amp must be tagged as float (f), not int (i) for ' + amp)
+			assert.strictEqual(
+				message.types[1],
+				'f',
+				'amp must be tagged as float (f), not int (i) for ' + amp,
+			)
 		}
 	},
 	async 'setLpf(120) enables and setLpf("off") disables the LPF'() {

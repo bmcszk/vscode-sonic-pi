@@ -262,7 +262,10 @@ const runTests = async () => {
 		const edit = vscodeCalls.edits[0]
 		assert.ok(edit.edits && edit.edits.length > 0, 'edit should have replacements')
 		const replacement = edit.edits[0]
-		assert.ok(replacement.text.includes('sync :/run/started'), `should insert 'sync :/run/started', got: ${replacement.text}`)
+		assert.ok(
+			replacement.text.includes('sync :/run/started'),
+			`should insert 'sync :/run/started', got: ${replacement.text}`,
+		)
 	})
 
 	// Test 7: filter state persists via view state
@@ -296,7 +299,10 @@ const runTests = async () => {
 
 		assert.strictEqual(children.length, 1, 'should have one empty-state item')
 		const item = inspector.getTreeItem(children[0])
-		assert.ok(item.label.includes('cue') || item.label.includes('sync'), 'label should explain what a cue is')
+		assert.ok(
+			item.label.includes('cue') || item.label.includes('sync'),
+			'label should explain what a cue is',
+		)
 		assert.ok(item.tooltip && item.tooltip.length > 0, 'tooltip should explain how to use cues')
 		assert.strictEqual(item.contextValue, 'cue-empty', 'empty state should have distinct contextValue')
 	})
@@ -323,7 +329,9 @@ const runTests = async () => {
 		assert.strictEqual(children.length, 0, 'paused with no cues shows nothing')
 	})
 
-	console.log(`\n${failures === 0 ? 'all cue-inspector tests passed' : `${failures} of ${testCount} tests failed`}`)
+	console.log(
+		`\n${failures === 0 ? 'all cue-inspector tests passed' : `${failures} of ${testCount} tests failed`}`,
+	)
 	return failures === 0 ? 0 : 1
 }
 
