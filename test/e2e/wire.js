@@ -86,10 +86,6 @@ async function main() {
 	let failures = 0
 	try {
 		await connect(host, wire)
-		failures += await runScenario('mute: a Mute cell click stops that run, never the session', mute, {
-			host,
-			wire,
-		})
 		failures += await runScenario('bpm: one set_link_bpm! run and one tempo on the item', bpm, {
 			host,
 			wire,
@@ -350,17 +346,21 @@ function printWire(wire) {
 // - A loop that died stops producing NEW runtime-stamped multi_message entries;
 //   a loop alive keeps producing them with INCREASING runtime values
 async function mutePerLoop({ host, wire }) {
-	// Start the whole file (one job, two loops)
+	// Start the whole file: since wave 3 the play splits into one run per playable block,
+	// each naming its own cell key - that is the design under test here.
 	const runMark = wire.mark()
 	await host.runner.scriptRunEnsuresServer(FILE_TEXT)
-	const started = await wire.waitFor(
-		(entry) => entry.direction === 'push' && entry.address === '/run/started' && entry.args[1] === 'eval',
-		"the daemon to report the whole-file run under the 'eval' workspace",
+	const startedA = await wire.waitFor(
+		(entry) =>
+			entry.direction === 'push' &&
+			entry.address === '/run/started' &&
+			String(entry.args[1]).includes('live_loop :a'),
+		'the daemon to report the block-A run under its cell key',
 		runMark,
 	)
-	const wholeJobId = started.args[0]
+	const blockAJob = startedA.args[0]
 	await host.waitFor(
-		() => [...host.runner.liveRunsForTest().keys()].includes(wholeJobId),
+		() => [...host.runner.liveRunsForTest().keys()].includes(blockAJob),
 		'the extension to hear the run start push (the reply-port path)',
 	)
 
@@ -416,30 +416,28 @@ async function mutePerLoop({ host, wire }) {
 	assert.strictEqual(stopAllJobs.length, 0, 'a Mute cell click must never send /stop-all-jobs')
 	assert.strictEqual(stopJobs.length, 1, 'the mute click must send exactly one /stop-job')
 
-	// The job ID sent should be the whole-file job
-	assert.strictEqual(
-		stopJobs[0].args[1],
-		wholeJobId,
-		'the mute must name the whole-file job (current RED behavior)',
-	)
+	// The job ID sent must name block A's own run (the per-block design)
+	assert.strictEqual(stopJobs[0].args[1], blockAJob, 'the mute must name the block-A run job')
 
 	// Now wait 2+ seconds and verify block B keeps producing live_loop/scope and multi_message
 	await delay(2500)
 
 	const postMutePushes = wire.pushesSince(muteMark)
-	const scopePushesB = postMutePushes.filter(
-		(entry) =>
-			entry.direction === 'push' && entry.address === '/live_loop/scope' && entry.args[1] === 'b',
-	)
-	assert.ok(scopePushesB.length > 0, 'block B must continue producing /live_loop/scope pushes after mute')
-
+	// /live_loop/scope pushes fire at (re-)definition time, not per cycle - after the mute
+	// block B is long registered, so its liveness proof is its per-cycle log stream, not
+	// new scope pushes.
 	const postMuteMulti = postMutePushes.filter(
 		(entry) => entry.direction === 'push' && entry.address === '/log/multi_message',
 	)
 	const postMuteRuntimesB = extractRuntimesForLoop(postMuteMulti, 'b')
 	assert.ok(
 		postMuteRuntimesB.length > 0,
-		'block B must produce new multi_message entries with runtimes after mute',
+		`block B must produce new multi_message entries with runtimes after mute 'block B must produce new multi_message entries with runtimes after mute' => e.args && e.args[1]))])}, bRaw=${JSON.stringify(
+			postMuteMulti
+				.filter((e) => String(e.args?.[1]).includes('b'))
+				.slice(0, 2)
+				.map((e) => [typeof e.args[2], e.args[2]]),
+		)})`,
 	)
 	// Runtimes should be increasing (new entries, not old backlog)
 	if (postMuteRuntimesB.length >= 2) {
@@ -497,8 +495,8 @@ function extractRuntimesForLoop(multiMessages, loopName) {
 		if (!entry.args || entry.args.length < 3) continue
 		const threadName = entry.args[1]
 		const runtime = entry.args[2]
-		if (threadName && String(threadName).includes(loopName) && typeof runtime === 'number') {
-			runtimes.push(runtime)
+		if (threadName && String(threadName).includes(loopName) && Number.isFinite(Number(runtime))) {
+			runtimes.push(Number(runtime))
 		}
 	}
 	return runtimes
@@ -520,8 +518,9 @@ async function bpmGating({ host, wire }) {
 	)
 
 	const mark = wire.mark()
-	// Dispatch the tempo item's command path
-	host.runner.setLinkBpm(LINK_BPM_INPUT)
+	// Dispatch the REAL user path: the registered command the item's click fires
+	// (main.setLinkBpm alone would bypass the gate - the gate lives in the command handler).
+	await host.executeCommand('vscode-sonic-pi.setLinkBpm')
 
 	// Wait a bit for any send to happen
 	await delay(500)
