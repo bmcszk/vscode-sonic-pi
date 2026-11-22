@@ -519,6 +519,37 @@ test('the mixer item hides when the server state leaves running', () => {
 	bar.dispose()
 })
 
+// The setLinkBpm click gate (bean sonic-pi-sjqk) reads two things off the item: whether a
+// numeric session tempo is live, and the tempo to prefill when it is not. The click path
+// itself is pinned in link-status.test.js against the real command handler.
+test('the session tempo is readable for the click gate and clears when all runs complete', () => {
+	// given
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'no run tempo before the daemon reports one')
+
+	// when a numeric use_bpm run reports its tempo, with Link activity beside it
+	bar.setLinkData({ sessionBpm: 120, bpm: 125, peers: 2 })
+
+	// then the gate sees it and the label still shows the one (file) tempo
+	assert.strictEqual(bar.getSessionBpm(), 120, 'the gate sees the live numeric tempo')
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · ⇄2')
+
+	// when the run ends
+	bar.clearSessionBpm()
+
+	// then the gate is open again and the Link tempo takes the label
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'the gate clears on run end')
+	assert.strictEqual(bar.getCurrentBpm(), 125, 'the prompt falls back to the Link tempo')
+	assert.strictEqual(linkItem.text, '$(watch) 125 bpm · ⇄2')
+	bar.dispose()
+})
+
 ;(async () => {
 	let failed = 0
 	for (const [name, fn] of tests) {
