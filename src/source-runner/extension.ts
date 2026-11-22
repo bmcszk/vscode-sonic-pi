@@ -409,13 +409,14 @@ export function activate(context: vscode.ExtensionContext) {
 		main.onAllRunsCompleted.event(() => {
 			flashDocks.allRunsCompleted()
 			playingLines.endAllRuns()
+			statusBar.clearSessionBpm()
 		}),
 	)
 	if (config.launchSonicPiServerAutomatically() === 'start') {
 		main.startServerReported()
 	}
 
-	registerStatusBar(context)
+	const statusBar = registerStatusBar(context)
 	registerCueInspector(context)
 	registerLiveLoopBadges(context)
 	registerLastEditorClose(context)
@@ -451,7 +452,7 @@ const registerLiveLoopBadges = (context: vscode.ExtensionContext) => {
 // version, mixer and tempo events update the displayed items. The mixer item is the window's
 // only volume surface and the tempo item shows only a tempo the daemon reported. Cold-window
 // dispatch of the modal commands stays a silent no-op (a modal there hangs the gate).
-const registerStatusBar = (context: vscode.ExtensionContext) => {
+const registerStatusBar = (context: vscode.ExtensionContext): SonicPiStatusBar => {
 	const statusBar = new SonicPiStatusBar({
 		sendVersionRequest: () => main.requestVersion(),
 		sendMasterVolume: (value) => main.setMasterVolume(value),
@@ -503,6 +504,18 @@ const registerStatusBar = (context: vscode.ExtensionContext) => {
 		vscode.commands.registerCommand('vscode-sonic-pi.setLinkBpm', async () => {
 			// Cold-window dispatch: no server -> silent return (a modal there hangs the gate).
 			if (!main.serverStarted) return
+			// If a numeric session tempo is live (from /use-bpm push), the file's loops set their own tempo.
+			// The setLinkBpm command only drives the Link clock tempo, which numeric use_bpm code ignores.
+			// Show an info message explaining this instead of opening the input box.
+			const sessionBpm = statusBar.getSessionBpm()
+			if (sessionBpm !== undefined) {
+				void vscode.window.showInformationMessage(
+					'This file holds use_bpm ' +
+						sessionBpm +
+						' - its loops set their own tempo. Change use_bpm in the code to change it. Link tempo control applies to files running in Link mode (use_bpm :link).',
+				)
+				return
+			}
 			const input = await vscode.window.showInputBox({
 				prompt: 'Link BPM (20-999)',
 				value: linkBpmInputValue(statusBar.getCurrentBpm()),
@@ -525,6 +538,7 @@ const registerStatusBar = (context: vscode.ExtensionContext) => {
 		main.onLinkPeers.event((peers) => statusBar.setLinkData({ peers })),
 		{ dispose: () => statusBar.dispose() },
 	)
+	return statusBar
 }
 
 // Global timewarp (/set-global-timewarp, spider-server.rb:806-814): the daemon rejects

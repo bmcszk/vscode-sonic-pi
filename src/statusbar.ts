@@ -141,8 +141,14 @@ export class SonicPiStatusBar {
 		// numeric use_bpm code does not follow it. Shown whenever Link's tempo is known
 		// (it may differ from the file tempo the label displays).
 		if (this.linkBpm !== undefined) {
-			const held = this.sessionBpm !== undefined ? ` The file's tempo is ${this.sessionBpm} bpm.` : ''
-			this.linkItem.tooltip = `Sonic Pi tempo: Link clock runs at ${this.linkBpm} bpm.${held} Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.`
+			const held =
+				this.sessionBpm !== undefined ? " The file's tempo is " + this.sessionBpm + ' bpm.' : ''
+			this.linkItem.tooltip =
+				'Sonic Pi tempo: Link clock runs at ' +
+				this.linkBpm +
+				' bpm.' +
+				held +
+				' Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.'
 		} else {
 			this.linkItem.tooltip = undefined
 		}
@@ -153,6 +159,38 @@ export class SonicPiStatusBar {
 		// One tempo, file's first: the prompt prefills the tempo the playing code holds
 		// when the run reported one; Link's clock tempo only when the file named none.
 		return this.sessionBpm ?? this.linkBpm
+	}
+
+	// Expose the numeric session tempo (from /use-bpm push) so the setLinkBpm command
+	// can gate: when a numeric session tempo is live, the item is a no-op (Link tempo
+	// doesn't affect numeric use_bpm loops) - show an info message instead of opening the input box.
+	getSessionBpm(): number | undefined {
+		return this.sessionBpm
+	}
+
+	// Clear the numeric session tempo (from /use-bpm push) when all runs complete.
+	// This allows the Link tempo to take over the display and the setLinkBpm click path.
+	clearSessionBpm(): void {
+		this.sessionBpm = undefined
+		const label = formatTempoLabel({
+			linkBpm: this.linkBpm,
+			sessionBpm: this.sessionBpm,
+			peers: this.linkPeers,
+		})
+		if (label === undefined) {
+			this.linkItem.hide()
+			return
+		}
+		this.linkItem.text = label
+		if (this.linkBpm !== undefined) {
+			this.linkItem.tooltip =
+				'Sonic Pi tempo: Link clock runs at ' +
+				this.linkBpm +
+				' bpm. Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.'
+		} else {
+			this.linkItem.tooltip = undefined
+		}
+		this.linkItem.show()
 	}
 
 	// Deafness is only visible where the user looks: a server this window started but cannot
