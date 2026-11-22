@@ -251,14 +251,7 @@ function writeExtensionLauncher(rootPath, { ports, listenPort, sendPort }) {
 	const launcherPath = path.join(rootPath, 'app', 'server', 'ruby', 'bin', 'daemon.rb')
 	fs.mkdirSync(path.dirname(launcherPath), { recursive: true })
 	const pidFile = path.join(rootPath, 'launcher.pid')
-	const line = [
-		ports.daemonPort,
-		listenPort,
-		sendPort,
-		4560,
-		ports.oscCuesPort,
-		ports.token,
-	].join(' ')
+	const line = [ports.daemonPort, listenPort, sendPort, 4560, ports.oscCuesPort, ports.token].join(' ')
 	fs.writeFileSync(
 		launcherPath,
 		[

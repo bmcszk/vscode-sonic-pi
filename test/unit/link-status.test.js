@@ -11,6 +11,10 @@ const { EventEmitter } = require('events')
 
 const warnings = []
 const oscInstances = []
+const infoMessages = []
+const inputBoxResponses = []
+let inputBoxOpened = false
+let lastInputBoxValue
 
 class FakeOsc {
 	constructor() {
@@ -60,6 +64,8 @@ FakeOsc.Message = class {
 }
 FakeOsc.DatagramPlugin = class {}
 
+const registeredHandlers = {}
+
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
 		fire(value) {
@@ -72,20 +78,63 @@ const vscodeStub = {
 	},
 	Range: class {},
 	Selection: class {},
+	Position: class {},
+	Uri: { file: (p) => ({ fsPath: p, scheme: 'file', path: p }) },
+	StatusBarAlignment: { Left: 1, Right: 2 },
 	TextEditorRevealType: { InCenterIfOutsideViewport: 0 },
+	QuickPickItemKind: { Separator: -1, Default: 0 },
 	window: {
 		createOutputChannel: () => ({ append() {}, appendLine() {}, show() {}, dispose() {} }),
 		createTextEditorDecorationType: () => ({}),
+		createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+		createTreeView: () => ({ dispose() {} }),
 		showErrorMessage: async () => undefined,
+		showInformationMessage: async (msg) => {
+			infoMessages.push(msg)
+			return Promise.resolve(undefined)
+		},
 		showWarningMessage: async (msg) => {
 			warnings.push(msg)
 		},
+		showInputBox: async (options) => {
+			inputBoxOpened = true
+			lastInputBoxValue = options && options.value
+			return Promise.resolve(inputBoxResponses.shift())
+		},
 		onDidChangeVisibleTextEditors() {},
+		activeTextEditor: undefined,
+		tabGroups: { onDidChangeTabs: () => ({ dispose() {} }), all: [] },
+		visibleTextEditors: [],
 	},
 	workspace: {
-		getConfiguration: () => ({}),
+		getConfiguration: () => ({ get: (_k, fallback) => fallback }),
 		onDidChangeConfiguration() {},
+		onDidChangeTextDocument: () => ({ dispose() {} }),
+		onDidSaveTextDocument: () => ({ dispose() {} }),
+		onDidOpenTextDocument: () => ({ dispose() {} }),
+		onDidCloseTextDocument: () => ({ dispose() {} }),
+		workspaceFolders: [],
+		notebookDocuments: [],
+		onDidOpenNotebookDocument: () => ({ dispose() {} }),
+		registerNotebookSerializer: () => ({ dispose() {} }),
+		registerTextDocumentContentProvider: () => ({ dispose() {} }),
 	},
+	commands: {
+		registerCommand: (id, fn) => {
+			registeredHandlers[id] = fn
+			return { dispose() {} }
+		},
+		registerTextEditorCommand: () => ({ dispose() {} }),
+		executeCommand: async () => {},
+	},
+	languages: {
+		registerCodeLensProvider: () => ({ dispose() {} }),
+		registerCompletionItemProvider: () => ({ dispose() {} }),
+		registerHoverProvider: () => ({ dispose() {} }),
+		createDiagnosticCollection: () => ({ set() {}, clear() {}, dispose() {} }),
+	},
+	DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+	Diagnostic: class {},
 }
 
 const load = Module._load
@@ -147,10 +196,7 @@ const tests = {
 			[42, 'set_link_bpm! 124', 'link-bpm-set', 1],
 			'the silent flag (args[3]=1) only takes effect with a workspace argument present',
 		)
-		assert.ok(
-			!addresses.includes('/stop-all-jobs'),
-			'a bpm set must not kill the playing session',
-		)
+		assert.ok(!addresses.includes('/stop-all-jobs'), 'a bpm set must not kill the playing session')
 	},
 	async 'setLinkBpm rejects bpm outside 20..999 client-side'() {
 		const main = wiredMain()
@@ -198,10 +244,9 @@ const tests = {
 }
 
 let failures = 0
-const names = Object.keys(tests)
 
 async function run() {
-	for (const name of names) {
+	for (const name of Object.keys(tests)) {
 		try {
 			await tests[name]()
 			console.log(`ok - ${name}`)
@@ -211,8 +256,167 @@ async function run() {
 			console.log(`  ${error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'all link status tests passed' : `${failures} of ${names.length} tests failed`)
-	process.exit(failures === 0 ? 0 : 1)
 }
 
-void run()
+// ---------------------------------------------------------------------------
+// RED-FIRST tests for the BPM item gating (bean sonic-pi-sjqk):
+// when a numeric session tempo is live (from /use-bpm push), the setLinkBpm click
+// shows an info message and does NOT open the input box or send.
+// ---------------------------------------------------------------------------
+
+const extension = require('../../out/source-runner/extension.js')
+
+const fakeOscForGate = () => oscInstances[oscInstances.length - 1]
+const flushForGate = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+const wiredMainForGate = () => {
+	oscInstances.length = 0
+	const main = new Main()
+	main.serverStarted = true
+	main.guiUuid = 42
+	main.setupOscReceiver()
+	main.portsInitalizedResolver(fakeOscForGate())
+	extension.setMainForTest(main)
+	return main
+}
+
+// activate() builds its own Main, wires the statusbar to it and registers the command
+// handlers. The suite drives that same instance, so the /use-bpm push reaches the item.
+const activateForGate = () => {
+	const subscriptions = []
+	extension.activate({ subscriptions })
+	const main = extension.getMainForTest()
+	main.serverStarted = true
+	main.guiUuid = 42
+	main.setupOscReceiver()
+	main.portsInitalizedResolver(fakeOscForGate())
+	return main
+}
+const resetGateState = () => {
+	warnings.length = 0
+	infoMessages.length = 0
+	inputBoxResponses.length = 0
+	inputBoxOpened = false
+	lastInputBoxValue = undefined
+}
+
+const gateTests = {
+	async 'setLinkBpm command handler with numeric sessionBpm shows info message, no input box, no send'() {
+		resetGateState()
+		const main = activateForGate()
+		fakeOscForGate().sent.length = 0
+
+		// Simulate a /use-bpm push (numeric session tempo)
+		main.onSessionBpm.fire(120)
+		await flushForGate()
+
+		const handler = registeredHandlers['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+		await handler()
+
+		// Should show info message
+		assert.strictEqual(infoMessages.length, 1, 'should show exactly one info message')
+		assert.ok(infoMessages[0].includes('use_bpm 120'), 'info message should mention the session tempo')
+		assert.ok(
+			infoMessages[0].includes('loops set their own tempo'),
+			'info message should explain the behavior',
+		)
+		assert.ok(infoMessages[0].includes('use_bpm :link'), 'info message should name the Link mode')
+
+		// Should NOT open input box
+		assert.strictEqual(inputBoxOpened, false, 'should not open input box when sessionBpm is set')
+
+		// Should NOT send any OSC message
+		assert.strictEqual(
+			fakeOscForGate().sent.length,
+			0,
+			'should not send set_link_bpm! when sessionBpm is set',
+		)
+	},
+
+	async 'setLinkBpm command handler without sessionBpm opens input box and on submit sends set_link_bpm!'() {
+		resetGateState()
+		const main = activateForGate()
+		fakeOscForGate().sent.length = 0
+
+		// Simulate a /link-bpm push (only Link tempo, no session tempo)
+		main.onLinkBpm.fire(125)
+		await flushForGate()
+
+		const handler = registeredHandlers['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+
+		inputBoxResponses.push('130')
+		await handler()
+
+		// Should open input box with linkBpm as default
+		assert.strictEqual(inputBoxOpened, true, 'should open input box when no sessionBpm')
+		assert.strictEqual(lastInputBoxValue, '125', 'input box should prefill with linkBpm')
+
+		// Should send set_link_bpm! with the entered value
+		assert.strictEqual(fakeOscForGate().sent.length, 1, 'should send one /run-code')
+		const run = fakeOscForGate().sent[0]
+		assert.strictEqual(run.address, '/run-code')
+		assert.deepStrictEqual(run.args, [42, 'set_link_bpm! 130', 'link-bpm-set', 1])
+
+		// Should NOT show info message
+		assert.strictEqual(infoMessages.length, 0, 'should not show info message when no sessionBpm')
+	},
+
+	async 'all-runs-completed clears the sessionBpm gate so the input box opens again'() {
+		resetGateState()
+		const main = activateForGate()
+		fakeOscForGate().sent.length = 0
+
+		// Simulate a /use-bpm push (numeric session tempo)
+		main.onSessionBpm.fire(120)
+		await flushForGate()
+
+		const handler = registeredHandlers['vscode-sonic-pi.setLinkBpm']
+		await handler()
+		assert.strictEqual(infoMessages.length, 1, 'initially shows info message')
+		assert.strictEqual(inputBoxOpened, false, 'initially no input box')
+
+		// Simulate all runs completed (clears sessionBpm)
+		main.onAllRunsCompleted.fire()
+		await flushForGate()
+
+		// Reset for next call
+		infoMessages.length = 0
+		inputBoxOpened = false
+		inputBoxResponses.push('130')
+		fakeOscForGate().sent.length = 0
+
+		// Now should open input box
+		await handler()
+		assert.strictEqual(infoMessages.length, 0, 'after clear, no info message')
+		assert.strictEqual(inputBoxOpened, true, 'after clear, opens input box')
+		assert.strictEqual(lastInputBoxValue, '', 'no tempo is left to prefill (no link push in this case)')
+		assert.strictEqual(fakeOscForGate().sent.length, 1, 'sends set_link_bpm!')
+	},
+}
+
+async function runGateTests() {
+	for (const name of Object.keys(gateTests)) {
+		try {
+			await gateTests[name]()
+			console.log(`ok - ${name}`)
+		} catch (error) {
+			failures++
+			console.log(`not ok - ${name}`)
+			console.log(`  ${error.message}`)
+		}
+	}
+}
+
+void (async () => {
+	await run()
+	await runGateTests()
+	const total = Object.keys(tests).length + Object.keys(gateTests).length
+	if (failures > 0) {
+		console.log(`${failures} of ${total} tests failed`)
+		process.exit(1)
+	}
+	console.log(`all ${total} link status tests passed`)
+	process.exit(0)
+})()

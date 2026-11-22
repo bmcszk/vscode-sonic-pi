@@ -123,11 +123,11 @@ const tests = {
 		// Should send /stop-job for job 1, NOT /stop-all-jobs
 		assert.ok(
 			addresses.includes('/stop-job'),
-			'stopCell for mapped cell must send /stop-job, got: ' + addresses.join(',')
+			'stopCell for mapped cell must send /stop-job, got: ' + addresses.join(','),
 		)
 		assert.ok(
 			!addresses.includes('/stop-all-jobs'),
-			'stopCell must NOT send /stop-all-jobs for a tracked cell'
+			'stopCell must NOT send /stop-all-jobs for a tracked cell',
 		)
 		const stopJob = fakeOsc().sent.find((m) => m.address === '/stop-job')
 		assert.deepStrictEqual(stopJob.args, ['test-uuid', 1])
@@ -160,7 +160,7 @@ const tests = {
 		assert.deepStrictEqual(
 			sentAddresses(),
 			['/stop-job'],
-			'a whole-file run maps to its blocks, so the mute stops only that job'
+			'a whole-file run maps to its blocks, so the mute stops only that job',
 		)
 		assert.deepStrictEqual(fakeOsc().sent[0].args, ['test-uuid', 1])
 		assert.strictEqual(stopped, true, 'block A plays a live job, so the mute stopped it')

@@ -57,6 +57,15 @@ import { shouldAutoRunOnSave } from './run-on-save'
 let main: Main
 let config: Config
 
+// Every command this module registers goes through here, so a unit suite can invoke the
+// real click path (the statusbar item's command) without a vscode host dispatch loop.
+const handlers: Record<string, (...args: unknown[]) => unknown> = {}
+export const getCommandHandlers = () => handlers
+const registerCommand = (id: string, handler: (...args: never[]) => unknown) => {
+	handlers[id] = handler as (...args: unknown[]) => unknown
+	return vscode.commands['registerCommand'](id, handler)
+}
+
 export const scriptRunEnsuresServer = async (code: string, offset = 0, cells: string[] = []) => {
 	// Command-Palette/editor Run must survive a cold window: a play before any boot went
 	// to unbound ports and vanished without feedback (user: 'no logs, no feedback').
@@ -198,6 +207,10 @@ export const setDriveForTest = (amp: number) => {
 export const setMainForTest = (instance: Main) => {
 	main = instance
 }
+
+// Test seam (unit only): the statusbar is wired to the Main activate created, so a suite
+// that pushes a daemon event (a /use-bpm tempo) reads that same instance back from here.
+export const getMainForTest = () => main
 
 // The docs picker's second step: a builtin's sound plays as a silent, no-replace run under its
 // own workspace, so previewing never replaces the session and a stuck preview stops with the
@@ -470,7 +483,7 @@ const registerStatusBar = (context: vscode.ExtensionContext): SonicPiStatusBar =
 		main.onReceiverFailed.event(() => statusBar.setReceiving(false)),
 		main.onReceiverOpened.event(() => statusBar.setReceiving(true)),
 		main.onMixerSettings.event((settings) => statusBar.setMixerSettings(settings)),
-		vscode.commands.registerCommand('vscode-sonic-pi.logsElsewhere', () =>
+		registerCommand('vscode-sonic-pi.logsElsewhere', () =>
 			vscode.window.showInformationMessage(
 				'Another program or window owns the reply port: it shows the run logs, this window ' +
 					"can't. Press Play again to take over the connection and bring the logs here.",
@@ -479,29 +492,29 @@ const registerStatusBar = (context: vscode.ExtensionContext): SonicPiStatusBar =
 		// Cold-window dispatch: the activation suite fires every command without a server, and
 		// a modal (input box or QuickPick) there hangs the dispatch loop. Silent no-op - the
 		// statusbar items are hidden when stopped anyway, so this path is unreachable for users.
-		vscode.commands.registerCommand('vscode-sonic-pi.mixer', () => {
+		registerCommand('vscode-sonic-pi.mixer', () => {
 			if (!main.serverStarted) return
 			void statusBar.showMixerQuickPick()
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.audioDevices', () => {
+		registerCommand('vscode-sonic-pi.audioDevices', () => {
 			// Cold-window dispatch: no server -> silent return (a modal there hangs the gate).
 			if (!main.serverStarted) return
 			void showAudioDevicePicker()
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.reopenAudioDevice', () => {
+		registerCommand('vscode-sonic-pi.reopenAudioDevice', () => {
 			if (!main.serverStarted) return
 			void confirmThenReopenAudioDevice()
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.midiDevices', () => {
+		registerCommand('vscode-sonic-pi.midiDevices', () => {
 			// Cold-window dispatch: no server -> silent return (a modal there hangs the gate).
 			if (!main.serverStarted) return
 			void runMidiPortPicker(main, { showQuickPick: (items) => vscode.window.showQuickPick(items) })
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.gamepads', () => {
+		registerCommand('vscode-sonic-pi.gamepads', () => {
 			if (!main.serverStarted) return
 			void runGamepadPicker(main, { showQuickPick: (items) => vscode.window.showQuickPick(items) })
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.setLinkBpm', async () => {
+		registerCommand('vscode-sonic-pi.setLinkBpm', async () => {
 			// Cold-window dispatch: no server -> silent return (a modal there hangs the gate).
 			if (!main.serverStarted) return
 			// If a numeric session tempo is live (from /use-bpm push), the file's loops set their own tempo.
@@ -528,7 +541,7 @@ const registerStatusBar = (context: vscode.ExtensionContext): SonicPiStatusBar =
 			}
 			main.setLinkBpm(bpm)
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.setGlobalTimewarp', async () => {
+		registerCommand('vscode-sonic-pi.setGlobalTimewarp', async () => {
 			// Cold-window dispatch: no server -> silent return (a modal there hangs the gate).
 			if (!main.serverStarted) return
 			await promptThenSetGlobalTimewarp()
@@ -597,7 +610,7 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 
 	// View title commands: _filter, _pause, _clear
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._filter', async () => {
+		registerCommand('vscode-sonic-pi.cues._filter', async () => {
 			// Cold-window dispatch: a modal there hangs the activation gate; silent no-op.
 			if (!main.serverStarted) return
 			const filter = await vscode.window.showInputBox({
@@ -609,7 +622,7 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 				cueTreeView.title = filter ? `Cues (filtered: ${filter})` : 'Cues'
 			}
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._pause', () => {
+		registerCommand('vscode-sonic-pi.cues._pause', () => {
 			const paused = !cueInspector.isPaused()
 			cueInspector.setPaused(paused)
 			cueTreeView.title = paused
@@ -618,7 +631,7 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 					? `Cues (filtered: ${cueInspector.getFilter()})`
 					: 'Cues'
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._clear', () => {
+		registerCommand('vscode-sonic-pi.cues._clear', () => {
 			cueInspector.clear()
 			cueTreeView.title = 'Cues'
 		}),
@@ -626,7 +639,7 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 
 	// Palette command: insert sync :address at cursor
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.cueInsertSync', async () => {
+		registerCommand('vscode-sonic-pi.cueInsertSync', async () => {
 			const elements = cueInspector.getChildren()
 			const realCues = elements.filter((e): e is Cue => e !== EMPTY_STATE)
 			if (realCues.length === 0) {
@@ -643,19 +656,19 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 	// view title carries the two switches Sonic Pi's own cue-port menu offers. A dispatch without
 	// a server is a silent no-op - the queue would swallow the message anyway.
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._portStop', () => {
+		registerCommand('vscode-sonic-pi.cues._portStop', () => {
 			if (!main.serverStarted) return
 			main.cuePortStop()
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._portStart', () => {
+		registerCommand('vscode-sonic-pi.cues._portStart', () => {
 			if (!main.serverStarted) return
 			main.cuePortStart()
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._portExternal', () => {
+		registerCommand('vscode-sonic-pi.cues._portExternal', () => {
 			if (!main.serverStarted) return
 			main.cuePortExternal()
 		}),
-		vscode.commands.registerCommand('vscode-sonic-pi.cues._portInternal', () => {
+		registerCommand('vscode-sonic-pi.cues._portInternal', () => {
 			if (!main.serverStarted) return
 			main.cuePortInternal()
 		}),
@@ -663,7 +676,7 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 
 	// View/title command: send test cue - prompts for address and args
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.cueSendTest', async () => {
+		registerCommand('vscode-sonic-pi.cueSendTest', async () => {
 			if (!main.serverStarted) return
 			const address = await vscode.window.showInputBox({
 				prompt: 'OSC address (e.g. /foo/orca)',
@@ -779,7 +792,7 @@ const registerEditorCommands = (context: vscode.ExtensionContext) => {
 	// Register the editor commands. For now, run, stop and recording. Those should be enough for
 	// some initial fun...
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.startserver', () => {
+		registerCommand('vscode-sonic-pi.startserver', () => {
 			main.startServerReported()
 		}),
 	)
@@ -807,7 +820,7 @@ const registerEditorCommands = (context: vscode.ExtensionContext) => {
 	)
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.runWithText', (code: string, blockLine?: number) => {
+		registerCommand('vscode-sonic-pi.runWithText', (code: string, blockLine?: number) => {
 			// A Run cell sends only its block, so pass the block's editor line: runCode pads the text
 			// up to that line and the daemon then reports file-absolute flash lines. A cold-window
 			// cell play must boot the server first (Option B takeover-on-play).
@@ -822,20 +835,20 @@ const registerEditorCommands = (context: vscode.ExtensionContext) => {
 	registerRunSelectedCommand(context)
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.stop', () => {
+		registerCommand('vscode-sonic-pi.stop', () => {
 			main.stopAllJobs()
 			clearPlaying()
 		}),
 	)
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.restartserver', () => {
+		registerCommand('vscode-sonic-pi.restartserver', () => {
 			void main.restartServer()
 		}),
 	)
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('vscode-sonic-pi.togglerecording', () => {
+		registerCommand('vscode-sonic-pi.togglerecording', () => {
 			isRecording = !isRecording
 			if (isRecording) {
 				main.startRecording()

@@ -70,13 +70,22 @@ const vscodeStub = {
 	Position: class {},
 	QuickPickItemKind: { Separator: -1, Default: 0 },
 	StatusBarAlignment: { Left: 1, Right: 2 },
-	Uri: { file: (fsPath) => ({ fsPath, scheme: 'file', toString: () => 'file://' + fsPath }), parse: (v) => v },
+	Uri: {
+		file: (fsPath) => ({ fsPath, scheme: 'file', toString: () => 'file://' + fsPath }),
+		parse: (v) => v,
+	},
 	window: {
 		createOutputChannel: () => ({ append() {}, appendLine() {}, show() {}, dispose() {}, clear() {} }),
 		createTextEditorDecorationType: () => ({ dispose() {} }),
 		createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
 		createTreeView: () => ({ dispose() {}, title: '' }),
-		createStatusBarItem: (alignment, priority) => ({ show() {}, hide() {}, dispose() {}, alignment, priority }),
+		createStatusBarItem: (alignment, priority) => ({
+			show() {},
+			hide() {},
+			dispose() {},
+			alignment,
+			priority,
+		}),
 		showErrorMessage: async () => undefined,
 		showWarningMessage: async () => undefined,
 		showInformationMessage: async () => undefined,
@@ -166,7 +175,10 @@ const tests = {
 		runner.previewEntry({ kind: 'synth', name: 'prophet' })
 		await flush()
 		// then one silent run goes out with the preview workspace and no session stop first
-		assert.deepStrictEqual(sent().map((message) => message.address), ['/run-code'])
+		assert.deepStrictEqual(
+			sent().map((message) => message.address),
+			['/run-code'],
+		)
 		const run = sent()[0]
 		assert.strictEqual(run.args[0], TOKEN)
 		assert.strictEqual(run.args[1], buildPreviewCode({ kind: 'synth', name: 'prophet' }))
@@ -228,7 +240,9 @@ async function run() {
 		}
 	}
 	console.log(
-		failures === 0 ? 'all docs preview / init.rb tests passed' : `${failures} of ${names.length} tests failed`,
+		failures === 0
+			? 'all docs preview / init.rb tests passed'
+			: `${failures} of ${names.length} tests failed`,
 	)
 	process.exit(failures === 0 ? 0 : 1)
 }

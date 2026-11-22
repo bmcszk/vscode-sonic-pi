@@ -137,22 +137,22 @@ export class SonicPiStatusBar {
 			return
 		}
 		this.linkItem.text = label
-		// Tooltip carries the tempo truth: the set command is a Link-tempo set; playing
-		// numeric use_bpm code does not follow it. Shown whenever Link's tempo is known
-		// (it may differ from the file tempo the label displays).
-		if (this.linkBpm !== undefined) {
-			const held =
-				this.sessionBpm !== undefined ? " The file's tempo is " + this.sessionBpm + ' bpm.' : ''
-			this.linkItem.tooltip =
-				'Sonic Pi tempo: Link clock runs at ' +
-				this.linkBpm +
-				' bpm.' +
-				held +
-				' Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.'
-		} else {
-			this.linkItem.tooltip = undefined
-		}
+		this.renderTempoTooltip()
 		this.linkItem.show()
+	}
+
+	// The tooltip carries the tempo truth: the set command is a Link-tempo set, and playing
+	// numeric use_bpm code does not follow it. Shown whenever Link's tempo is known (it may
+	// differ from the file tempo the label displays).
+	private renderTempoTooltip(): void {
+		if (this.linkBpm === undefined) {
+			this.linkItem.tooltip = undefined
+			return
+		}
+		const held = this.sessionBpm !== undefined ? ` The file's tempo is ${this.sessionBpm} bpm.` : ''
+		this.linkItem.tooltip =
+			`Sonic Pi tempo: Link clock runs at ${this.linkBpm} bpm.${held} ` +
+			'Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.'
 	}
 
 	getCurrentBpm(): number | undefined {
@@ -182,14 +182,7 @@ export class SonicPiStatusBar {
 			return
 		}
 		this.linkItem.text = label
-		if (this.linkBpm !== undefined) {
-			this.linkItem.tooltip =
-				'Sonic Pi tempo: Link clock runs at ' +
-				this.linkBpm +
-				' bpm. Setting the tempo drives the Link clock - playing code that holds a numeric use_bpm does not follow it.'
-		} else {
-			this.linkItem.tooltip = undefined
-		}
+		this.renderTempoTooltip()
 		this.linkItem.show()
 	}
 

@@ -83,8 +83,7 @@ Module._load = function (request) {
 
 const { Main } = require('../../out/source-runner/main.js')
 const sentAddresses = () => oscInstances[oscInstances.length - 1].sent.map((m) => m.address)
-const sentRuns = () =>
-	oscInstances[oscInstances.length - 1].sent.filter((m) => m.address === '/run-code')
+const sentRuns = () => oscInstances[oscInstances.length - 1].sent.filter((m) => m.address === '/run-code')
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 const {
@@ -111,7 +110,10 @@ const tests = {
 		const main = liveMain()
 
 		// when
-		const handled = shouldAutoRunOnSave({ enabled: false, document: document('sonic-pi', 'play :c4') }, main)
+		const handled = shouldAutoRunOnSave(
+			{ enabled: false, document: document('sonic-pi', 'play :c4') },
+			main,
+		)
 
 		// then
 		assert.strictEqual(handled, false, 'an off setting must report the save as not handled')
@@ -123,7 +125,10 @@ const tests = {
 		const main = liveMain()
 
 		// when
-		const handled = shouldAutoRunOnSave({ enabled: true, document: document('sonic-pi', 'play :c4') }, main)
+		const handled = shouldAutoRunOnSave(
+			{ enabled: true, document: document('sonic-pi', 'play :c4') },
+			main,
+		)
 		await flush()
 
 		// then
@@ -157,7 +162,10 @@ const tests = {
 	async 'a notebook cell save is excluded even with the setting on'() {
 		// given
 		const main = liveMain()
-		const cellUri = { scheme: 'vscode-notebook-cell', toString: () => 'vscode-notebook-cell:/x.pibook#c1' }
+		const cellUri = {
+			scheme: 'vscode-notebook-cell',
+			toString: () => 'vscode-notebook-cell:/x.pibook#c1',
+		}
 
 		// when
 		const handled = shouldAutoRunOnSave(
@@ -174,13 +182,19 @@ const tests = {
 	'non sonic-pi documents are never auto-run'() {
 		// given / when / then
 		assert.strictEqual(documentCanAutoRunOnSave({ languageId: 'markdown', getText: () => '# hi' }), false)
-		assert.strictEqual(documentCanAutoRunOnSave({ languageId: 'sonic-pi', getText: () => 'play :c4' }), true)
+		assert.strictEqual(
+			documentCanAutoRunOnSave({ languageId: 'sonic-pi', getText: () => 'play :c4' }),
+			true,
+		)
 	},
 
 	async 'runDocumentWholeFileOnSave refuses a notebook cell document'() {
 		// given
 		const main = liveMain()
-		const cellUri = { scheme: 'vscode-notebook-cell', toString: () => 'vscode-notebook-cell:/x.pibook#c1' }
+		const cellUri = {
+			scheme: 'vscode-notebook-cell',
+			toString: () => 'vscode-notebook-cell:/x.pibook#c1',
+		}
 
 		// when
 		const sent = runDocumentWholeFileOnSave(main, {
@@ -207,7 +221,11 @@ async function runAll() {
 			console.log(`  ${error.stack || error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'run-on-save.test.js: all assertions passed' : `${failures} run-on-save test(s) failed`)
+	console.log(
+		failures === 0
+			? 'run-on-save.test.js: all assertions passed'
+			: `${failures} run-on-save test(s) failed`,
+	)
 	return failures === 0 ? 0 : 1
 }
 

@@ -519,75 +519,10 @@ test('the mixer item hides when the server state leaves running', () => {
 	bar.dispose()
 })
 
-// BPM item gating: when a numeric session tempo is live (from /use-bpm push),
-// the click must show an info message and NOT open the input box.
-// When NO numeric session tempo is live, keep the current input-box flow.
-let infoMessages = []
-const originalShowInfoMessage = vscodeStub.window.showInformationMessage
-vscodeStub.window.showInformationMessage = async (msg) => {
-	infoMessages.push(msg)
-	return Promise.resolve(undefined)
-}
-
-test('bpm item click with numeric sessionBpm shows info message and does NOT open input box', async () => {
-	// given
-	createdItems = []
-	infoMessages = []
-	inputBoxResponses = []
-	const bar = new SonicPiStatusBar({
-		sendVersionRequest: () => {},
-		sendMasterVolume: () => {},
-		...mixerBridge,
-	})
-	bar.setServerState('running')
-	bar.setLinkData({ sessionBpm: 120 }) // numeric use_bpm push active
-
-	// when the user clicks the tempo item (triggering the command)
-	// The command handler is in extension.ts, but we test the statusbar's
-	// getCurrentBpm and the gate behavior by simulating the click path.
-	// Here we test that setLinkData with sessionBpm correctly sets the state.
-	// The actual command handler test is in link-status.test.js
-	assert.strictEqual(bar.getCurrentBpm(), 120, 'prompt default is the session tempo')
-	assert.ok(linkItem.text.includes('120 bpm'), 'label shows session tempo')
-	
-	// The click handler in extension.ts should check sessionBpm and show info message
-	// instead of opening input box. This test verifies the statusbar state.
-	bar.dispose()
-})
-
-test('bpm item click with NO numeric sessionBpm opens input box with linkBpm default', async () => {
-	// given
-	createdItems = []
-	infoMessages = []
-	inputBoxResponses = ['130']
-	let inputBoxOpened = false
-	const originalShowInputBox = vscodeStub.window.showInputBox
-	vscodeStub.window.showInputBox = async (options) => {
-		inputBoxOpened = true
-		return Promise.resolve(inputBoxResponses.shift())
-	}
-
-	const bar = new SonicPiStatusBar({
-		sendVersionRequest: () => {},
-		sendMasterVolume: () => {},
-		...mixerBridge,
-	})
-	bar.setServerState('running')
-	bar.setLinkData({ bpm: 125 }) // only link tempo, no session tempo
-
-	// when - simulate command handler behavior: no sessionBpm -> opens input box
-	assert.strictEqual(bar.getCurrentBpm(), 125, 'prompt default is the link tempo')
-	assert.ok(linkItem.text.includes('125 bpm'), 'label shows link tempo')
-
-	// The command handler should open input box when no sessionBpm
-	// This test verifies the statusbar state is correct for that path
-	bar.dispose()
-
-	// Restore
-	vscodeStub.window.showInputBox = originalShowInputBox
-})
-
-test('sessionBpm clears on all-runs-completed', async () => {
+// The setLinkBpm click gate (bean sonic-pi-sjqk) reads two things off the item: whether a
+// numeric session tempo is live, and the tempo to prefill when it is not. The click path
+// itself is pinned in link-status.test.js against the real command handler.
+test('the session tempo is readable for the click gate and clears when all runs complete', () => {
 	// given
 	createdItems = []
 	const bar = new SonicPiStatusBar({
@@ -596,20 +531,22 @@ test('sessionBpm clears on all-runs-completed', async () => {
 		...mixerBridge,
 	})
 	bar.setServerState('running')
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'no run tempo before the daemon reports one')
+
+	// when a numeric use_bpm run reports its tempo, with Link activity beside it
 	bar.setLinkData({ sessionBpm: 120, bpm: 125, peers: 2 })
 
-	// when - clear sessionBpm (simulating run end)
-	// This will fail until statusbar implements clearSessionBpm()
-	if (typeof bar.clearSessionBpm === 'function') {
-		bar.clearSessionBpm()
-	} else {
-		// Current behavior: no clear method exists - test will fail
-		bar.setLinkData({ sessionBpm: undefined }) // doesn't clear
-	}
+	// then the gate sees it and the label still shows the one (file) tempo
+	assert.strictEqual(bar.getSessionBpm(), 120, 'the gate sees the live numeric tempo')
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · ⇄2')
 
-	// then
-	assert.strictEqual(bar.getCurrentBpm(), 125, 'after clear, falls back to linkBpm')
-	assert.ok(linkItem.text.includes('125 bpm'), 'label shows link tempo after clear')
+	// when the run ends
+	bar.clearSessionBpm()
+
+	// then the gate is open again and the Link tempo takes the label
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'the gate clears on run end')
+	assert.strictEqual(bar.getCurrentBpm(), 125, 'the prompt falls back to the Link tempo')
+	assert.strictEqual(linkItem.text, '$(watch) 125 bpm · ⇄2')
 	bar.dispose()
 })
 

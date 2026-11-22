@@ -113,7 +113,6 @@ const tests = {
 		assert.deepStrictEqual(missing, [], 'every contributed command must appear in activationEvents')
 	},
 
-
 	async 'extension activates without throwing and registers core commands'() {
 		const extension = require('../../out/extension.js')
 		await extension.activate({
