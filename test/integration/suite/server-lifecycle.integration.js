@@ -126,22 +126,18 @@ suite('Server lifecycle', () => {
 			'the item to keep one tempo and follow the peer count',
 		)
 
-		// The prompt opens at the shown bpm (120 = the file tempo under the one-tempo rule),
-		// so accepting it is one keystroke and the suite never types into a DOM input box
-		// (same drive as the volume test). The set remains a Link-clock set.
+		// With a numeric session tempo live (use_bpm 120), the wave-3 gate makes the click an
+		// explanation instead of an input box: the set cannot retune numeric use_bpm loops.
 		const bpmMark = host.mark()
-		const prompted = vscode.commands.executeCommand('vscode-sonic-pi.setLinkBpm')
-		await host.delay(500)
-		await vscode.commands.executeCommand('quickInput.accept')
-		await prompted
-		await host.waitForMessage(
-			'/run-code',
-			bpmMark,
-			(message) =>
-				message.args.length > 3 &&
-				message.args[2] === 'link-bpm-set' &&
-				message.args[3] === 1 &&
-				String(message.args[1]).includes('set_link_bpm! 120'),
+		await vscode.commands.executeCommand('vscode-sonic-pi.setLinkBpm')
+		await host.delay(300)
+		const bpmRuns = host
+			.messages('/run-code', bpmMark)
+			.filter((message) => String(message.args[1]).includes('set_link_bpm!'))
+		assert.strictEqual(
+			bpmRuns.length,
+			0,
+			'the gate must not send set_link_bpm! while a numeric use_bpm file plays',
 		)
 	})
 

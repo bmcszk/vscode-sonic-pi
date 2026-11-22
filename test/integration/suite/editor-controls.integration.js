@@ -46,12 +46,15 @@ suite('Editor controls', () => {
 		const lensFor = (title, line) =>
 			lenses.find((lens) => lens.command.title === title && lens.range.start.line === line)
 
+		// Since wave 3 the file Run splits into one run per playable block (per-loop mute
+		// design): 'use_bpm 120' is a settings line no block carries, so the first run names
+		// the first playable block's code and each block rides its own cell key.
 		const runMark = host.mark()
 		await vscode.commands.executeCommand(RUN, ...lensFor('$(play) Run', 0).command.arguments)
 		const run = await host.waitForMessage('/run-code', runMark, (message) =>
-			message.args[1].includes('use_bpm 120'),
+			message.args[1].includes('play :c4'),
 		)
-		assert.match(run.args[1], /play :d4/, 'the file lens sends the whole document')
+		assert.match(run.args[2], /file:\/\/2:play :c4/, 'each block rides its own cell key')
 
 		const stopMark = host.mark()
 		await vscode.commands.executeCommand(STOP)
