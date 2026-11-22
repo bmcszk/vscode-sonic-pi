@@ -15,9 +15,11 @@ Module._load = function (request) {
 	return load.apply(this, arguments)
 }
 
-const { parseDevicePairs, buildPortQuickPickItems, buildGamepadQuickPickItems } = require(
-	'../../out/device-ports.js',
-)
+const {
+	parseDevicePairs,
+	buildPortQuickPickItems,
+	buildGamepadQuickPickItems,
+} = require('../../out/device-ports.js')
 
 const SEPARATOR = vscodeStub.QuickPickItemKind.Separator
 const picks = (items) => items.filter((item) => item.kind !== SEPARATOR)
@@ -103,7 +105,12 @@ const tests = {
 		)
 		assert.deepStrictEqual(picks(items), [
 			{ label: '$(check) Wireless Controller', description: 'Gamepad', pad: 0, enabled: true },
-			{ label: '$(circle-outline) Xbox 360 Controller', description: 'Gamepad', pad: 1, enabled: false },
+			{
+				label: '$(circle-outline) Xbox 360 Controller',
+				description: 'Gamepad',
+				pad: 1,
+				enabled: false,
+			},
 		])
 	},
 
@@ -127,7 +134,9 @@ async function run() {
 			console.log(`  ${error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'all device ports tests passed' : `${failures} of ${names.length} tests failed`)
+	console.log(
+		failures === 0 ? 'all device ports tests passed' : `${failures} of ${names.length} tests failed`,
+	)
 	process.exit(failures === 0 ? 0 : 1)
 }
 

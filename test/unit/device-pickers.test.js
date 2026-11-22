@@ -90,11 +90,7 @@ Module._load = function (request) {
 }
 
 const { Main } = require('../../out/source-runner/main.js')
-const {
-	runMidiPortPicker,
-	runGamepadPicker,
-	REFRESH_ACTION,
-} = require('../../out/device-ports.js')
+const { runMidiPortPicker, runGamepadPicker, REFRESH_ACTION } = require('../../out/device-ports.js')
 
 const TOKEN = 8123
 const SEPARATOR = vscodeStub.QuickPickItemKind.Separator
@@ -167,9 +163,10 @@ const tests = {
 			showQuickPick: async (items) => items.find((item) => item.label.includes('KeyStep')),
 		})
 		await flush()
-		assert.deepStrictEqual(sent().map((message) => [message.address, message.args]), [
-			['/midi-port-enable', [TOKEN, 'out', 1, 0]],
-		])
+		assert.deepStrictEqual(
+			sent().map((message) => [message.address, message.args]),
+			[['/midi-port-enable', [TOKEN, 'out', 1, 0]]],
+		)
 	},
 
 	async 'cancelling the port picker sends nothing'() {
@@ -182,11 +179,13 @@ const tests = {
 	async 'the refresh entry asks the daemon to re-enumerate instead of toggling a port'() {
 		const main = mainWithPorts('true\tLaunchkey Mini', '')
 		await runMidiPortPicker(main, {
-			showQuickPick: async (items) =>
-				items.find((item) => item.action === REFRESH_ACTION) ?? items[0],
+			showQuickPick: async (items) => items.find((item) => item.action === REFRESH_ACTION) ?? items[0],
 		})
 		await flush()
-		assert.deepStrictEqual(sent().map((message) => message.address), ['/midi-reset'])
+		assert.deepStrictEqual(
+			sent().map((message) => message.address),
+			['/midi-reset'],
+		)
 	},
 
 	async 'a daemon that reported no ports still offers the refresh entry'() {
@@ -220,9 +219,10 @@ const tests = {
 		})
 		await flush()
 		// then the enable carries the index from the daemon's own list order
-		assert.deepStrictEqual(sent().map((message) => [message.address, message.args]), [
-			['/gamepad-enable', [TOKEN, 1, 1]],
-		])
+		assert.deepStrictEqual(
+			sent().map((message) => [message.address, message.args]),
+			[['/gamepad-enable', [TOKEN, 1, 1]]],
+		)
 	},
 
 	async 'a daemon that reported no gamepads opens no picker at all'() {

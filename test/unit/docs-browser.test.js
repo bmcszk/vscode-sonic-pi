@@ -185,7 +185,10 @@ const tests = {
 			return true
 		}).then(() => {
 			// then the fx was previewed and no docs editor opened
-			assert.deepStrictEqual(played.map((entry) => entry.name), [SLICER])
+			assert.deepStrictEqual(
+				played.map((entry) => entry.name),
+				[SLICER],
+			)
 			assert.deepStrictEqual(
 				vscodeCalls.steps[1],
 				['open', 'preview'],

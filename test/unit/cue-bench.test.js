@@ -127,7 +127,9 @@ const tests = {
 		// The sync validation should fail fast
 		assert.ok(errorThrown, 'should throw when port is invalid')
 		assert.ok(
-			errorMessage.includes('cue port') || errorMessage.includes('port') || errorMessage.includes('unresolved'),
+			errorMessage.includes('cue port') ||
+				errorMessage.includes('port') ||
+				errorMessage.includes('unresolved'),
 			`error should mention port issue: ${errorMessage}`,
 		)
 	},
@@ -144,7 +146,9 @@ const tests = {
 		}
 		assert.ok(rejected, 'promise should reject when port is invalid')
 		assert.ok(
-			errorMessage.includes('cue port') || errorMessage.includes('port') || errorMessage.includes('unresolved'),
+			errorMessage.includes('cue port') ||
+				errorMessage.includes('port') ||
+				errorMessage.includes('unresolved'),
 			`error should mention port issue: ${errorMessage}`,
 		)
 	},

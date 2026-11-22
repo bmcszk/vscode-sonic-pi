@@ -105,8 +105,7 @@ const armedMain = () => {
 const fireRunStarted = (id, workspace) =>
 	fakeOsc().fire('/run/started', { address: '/run/started', args: [id, workspace] })
 const fireRunEnded = (id) => fakeOsc().fire('/run/ended', { address: '/run/ended', args: [id] })
-const fireLogInfo = (line) =>
-	fakeOsc().fire('/log/info', { address: '/log/info', args: [0, line] })
+const fireLogInfo = (line) => fakeOsc().fire('/log/info', { address: '/log/info', args: [0, line] })
 
 const tests = {
 	'a run-started push announces the run once, and the log line that follows stays silent'() {

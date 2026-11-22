@@ -54,7 +54,14 @@ Module._load = function (request) {
 }
 
 // Load the modules
-const { SonicPiCodeLensProvider, cellKeyFor, STOP_CELL_COMMAND, MUTE_COMMAND, UNMUTE_COMMAND, getPlayableCellKeys } = require('../../out/codelenses.js')
+const {
+	SonicPiCodeLensProvider,
+	cellKeyFor,
+	STOP_CELL_COMMAND,
+	MUTE_COMMAND,
+	UNMUTE_COMMAND,
+	getPlayableCellKeys,
+} = require('../../out/codelenses.js')
 const { LiveRuns } = require('../../out/live-runs.js')
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
@@ -67,14 +74,12 @@ const DOC_TEXT = `${BLOCK_A}\n\n${BLOCK_B}`
 const document = (text) => ({ languageId: 'sonic-pi', uri: { scheme: 'file' }, getText: () => text })
 
 const rowsOf = (provider, text) =>
-	provider
-		.provideCodeLenses(document(text))
-		.map((lens) => ({
-			line: lens.range.start.line,
-			title: lens.command.title,
-			command: lens.command.command,
-			arguments: lens.command.arguments,
-		}))
+	provider.provideCodeLenses(document(text)).map((lens) => ({
+		line: lens.range.start.line,
+		title: lens.command.title,
+		command: lens.command.command,
+		arguments: lens.command.arguments,
+	}))
 
 const stopCellRows = (provider, text) =>
 	rowsOf(provider, text).filter((row) => row.command === STOP_CELL_COMMAND)
@@ -103,11 +108,14 @@ const tests = {
 		assert.strictEqual(
 			stops.length,
 			2,
-			'after whole-file eval run mapped to blocks, both playable blocks should show Stop cell lens'
+			'after whole-file eval run mapped to blocks, both playable blocks should show Stop cell lens',
 		)
 
 		// Each stop should carry the same jobId
-		assert.deepStrictEqual(stops.map((s) => s.arguments), [[1], [1]])
+		assert.deepStrictEqual(
+			stops.map((s) => s.arguments),
+			[[1], [1]],
+		)
 	},
 	async 'getPlayableCellKeys returns cell keys for playable blocks'() {
 		const cellKeys = getPlayableCellKeys(DOC_TEXT)
@@ -120,15 +128,12 @@ const tests = {
 		const lenses = provider.provideCodeLenses(document(DOC_TEXT))
 
 		const muteLenses = lenses.filter(
-			(lens) => lens.command.command === MUTE_COMMAND || lens.command.command === UNMUTE_COMMAND
+			(lens) => lens.command.command === MUTE_COMMAND || lens.command.command === UNMUTE_COMMAND,
 		)
 
 		for (const lens of muteLenses) {
 			const title = lens.command.title
-			assert.ok(
-				title.includes('cell'),
-				`mute lens label should include 'cell', got: ${title}`
-			)
+			assert.ok(title.includes('cell'), `mute lens label should include 'cell', got: ${title}`)
 		}
 	},
 	async 'Stop cell lens label reads Stop cell (not Stop)'() {

@@ -13,7 +13,10 @@ const tempHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sonic-pi-init-test
 
 const tests = {
 	'the init path is <home>/.sonic-pi/config/init.rb'() {
-		assert.strictEqual(resolveInitPath('/home/live'), path.join('/home/live', '.sonic-pi', 'config', 'init.rb'))
+		assert.strictEqual(
+			resolveInitPath('/home/live'),
+			path.join('/home/live', '.sonic-pi', 'config', 'init.rb'),
+		)
 	},
 
 	'a missing init.rb is created inside a fresh config directory, with the header content'() {
@@ -52,7 +55,11 @@ const tests = {
 		assert.match(content, /init\.rb/)
 		assert.match(content, /boot/i, 'names the eval-on-boot moment')
 		assert.match(content, /^\s*#.*(use_bpm|use_debug|use_synth)/m, 'a commented example to uncomment')
-		assert.doesNotMatch(content, /^[^#\s]/, 'every line is a comment or blank: the seed must not run anything')
+		assert.doesNotMatch(
+			content,
+			/^[^#\s]/,
+			'every line is a comment or blank: the seed must not run anything',
+		)
 	},
 }
 

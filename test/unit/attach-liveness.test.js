@@ -114,11 +114,9 @@ const alive = (child) => child.exitCode === null && child.signalCode === null
 // Boots a stand-in spider whose stdout carries the port it listens on; that port is the route's
 // spider port, and it is answerable only while the stand-in answers /version on it.
 const bootSpider = async ({ answerVersion, token }) => {
-	const child = require('child_process').spawn(
-		process.execPath,
-		[makeSpiderScript({ answerVersion })],
-		{ stdio: ['ignore', 'pipe', 'ignore'] },
-	)
+	const child = require('child_process').spawn(process.execPath, [makeSpiderScript({ answerVersion })], {
+		stdio: ['ignore', 'pipe', 'ignore'],
+	})
 	child.stdout.setEncoding('utf8')
 	const port = await new Promise((resolve) => {
 		let received = ''
@@ -364,9 +362,7 @@ async function runTests() {
 		}
 	}
 	console.log(
-		failures === 0
-			? 'all attach liveness tests passed'
-			: `${failures} of ${names.length} tests failed`,
+		failures === 0 ? 'all attach liveness tests passed' : `${failures} of ${names.length} tests failed`,
 	)
 	return failures === 0 ? 0 : 1
 }

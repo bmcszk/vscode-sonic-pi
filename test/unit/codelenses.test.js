@@ -51,8 +51,13 @@ Module._load = function (request) {
 	return load.apply(this, arguments)
 }
 
-const { SonicPiCodeLensProvider, MUTE_COMMAND, UNMUTE_COMMAND, STOP_CELL_COMMAND, cellKeyFor } =
-	require('../../out/codelenses.js')
+const {
+	SonicPiCodeLensProvider,
+	MUTE_COMMAND,
+	UNMUTE_COMMAND,
+	STOP_CELL_COMMAND,
+	cellKeyFor,
+} = require('../../out/codelenses.js')
 const { onRunStarted, onRunEnded } = require('../../out/source-runner/main-events.js')
 const { LiveRuns } = require('../../out/live-runs.js')
 
@@ -126,11 +131,14 @@ const tests = {
 		const lenses = lensesFor('sonic-pi', THREE_BLOCK_TEXT)
 
 		const cellLenses = lenses.filter((lens) => lens.command.command === 'vscode-sonic-pi.runWithText')
-		assert.deepStrictEqual(cellLenses.map((lens) => lens.command.arguments), [
-			['live_loop :a do\n  play 60\nend', 0],
-			['live_loop :b do\n  play 62\nend', 4],
-			['play 64', 8],
-		])
+		assert.deepStrictEqual(
+			cellLenses.map((lens) => lens.command.arguments),
+			[
+				['live_loop :a do\n  play 60\nend', 0],
+				['live_loop :b do\n  play 62\nend', 4],
+				['play 64', 8],
+			],
+		)
 	},
 
 	'a comment-only or settings-only block gets no Run cell lens'() {
@@ -204,7 +212,10 @@ const tests = {
 			{
 				title: '$(debug-pause) Mute cell',
 				command: 'vscode-sonic-pi.muteLoop',
-				arguments: ['file://4:live_loop :a do\n  chord_player\n  sleep 1\nend', 'live_loop :a do\n  chord_player\n  sleep 1\nend'],
+				arguments: [
+					'file://4:live_loop :a do\n  chord_player\n  sleep 1\nend',
+					'live_loop :a do\n  chord_player\n  sleep 1\nend',
+				],
 				line: 4,
 			},
 		])
@@ -323,7 +334,12 @@ const tests = {
 				arguments: ['file://4:live_loop :b do\n  play 62\nend', 'live_loop :b do\n  play 62\nend'],
 				line: 4,
 			},
-			{ title: '$(debug-pause) Mute cell', command: MUTE_COMMAND, arguments: ['file://8:play 64', 'play 64'], line: 8 },
+			{
+				title: '$(debug-pause) Mute cell',
+				command: MUTE_COMMAND,
+				arguments: ['file://8:play 64', 'play 64'],
+				line: 8,
+			},
 		])
 	},
 
@@ -342,7 +358,10 @@ const tests = {
 
 	'single-block documents get no mute lens'() {
 		const lenses = lensesFor('sonic-pi', SINGLE_BLOCK_TEXT)
-		assert.deepStrictEqual(lenses.filter((lens) => lens.command.command === MUTE_COMMAND), [])
+		assert.deepStrictEqual(
+			lenses.filter((lens) => lens.command.command === MUTE_COMMAND),
+			[],
+		)
 	},
 
 	'the playing block row carries the stop-cell command wired to that block key'() {

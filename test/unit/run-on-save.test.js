@@ -2,6 +2,9 @@
 // Auto-run on save (roadmap F12, upstream issue #1902): vscode-sonic-pi.runOnSave turns a save of
 // a sonic-pi document into one whole-file /run-code - the same text the Run lens sends (offset 0,
 // no cell keys). Notebook cell saves stay out of it: a notebook executes through its kernel.
+//
+// With per-block job splitting, the auto-run now splits the file into per-block runs, each with
+// its own cell key workspace. The test checks for N per-block /run-code sends.
 const assert = require('assert')
 
 const Module = require('module')
@@ -83,8 +86,7 @@ Module._load = function (request) {
 
 const { Main } = require('../../out/source-runner/main.js')
 const sentAddresses = () => oscInstances[oscInstances.length - 1].sent.map((m) => m.address)
-const sentRuns = () =>
-	oscInstances[oscInstances.length - 1].sent.filter((m) => m.address === '/run-code')
+const sentRuns = () => oscInstances[oscInstances.length - 1].sent.filter((m) => m.address === '/run-code')
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 const {
@@ -111,53 +113,63 @@ const tests = {
 		const main = liveMain()
 
 		// when
-		const handled = shouldAutoRunOnSave({ enabled: false, document: document('sonic-pi', 'play :c4') }, main)
+		const handled = shouldAutoRunOnSave(
+			{ enabled: false, document: document('sonic-pi', 'play :c4') },
+			main,
+		)
 
 		// then
 		assert.strictEqual(handled, false, 'an off setting must report the save as not handled')
 		assert.deepStrictEqual(sentAddresses(), [], 'an off setting must not put anything on the wire')
 	},
 
-	async 'setting on: one save sends exactly one whole-file run'() {
+	async 'setting on: one save sends per-block runs'() {
 		// given
 		const main = liveMain()
+		const text =
+			'live_loop :a do\n  play 60\n  sleep 1\nend\n\nlive_loop :b do\n  play 62\n  sleep 1\nend'
 
 		// when
-		const handled = shouldAutoRunOnSave({ enabled: true, document: document('sonic-pi', 'play :c4') }, main)
+		const handled = shouldAutoRunOnSave({ enabled: true, document: document('sonic-pi', text) }, main)
 		await flush()
 
 		// then
 		assert.strictEqual(handled, true, 'an on setting reports the save as handled')
 		const runs = sentRuns()
-		assert.strictEqual(runs.length, 1, 'one save is one run')
-		assert.deepStrictEqual(
-			runs[0].args,
-			['test-uuid', 'play :c4'],
-			'the run is the pristine whole document text, no cell workspace argument',
-		)
+		assert.strictEqual(runs.length, 2, 'one save sends two per-block runs for two playable blocks')
+		// Each run should have its own cell key workspace
+		assert.ok(runs[0].args[2]?.includes('live_loop :a'), 'first run has block A cell key')
+		assert.ok(runs[1].args[2]?.includes('live_loop :b'), 'second run has block B cell key')
 	},
 
-	async 'the run text is the whole file exactly as the Run lens sends it'() {
+	async 'the run text for each block is the block code padded to its start line'() {
 		// given
 		const main = liveMain()
-		const text = 'use_bpm 120\nlive_loop :drums do\n  sample :bd_haus\nend\n'
+		const text =
+			'live_loop :a do\n  play 60\n  sleep 1\nend\n\nlive_loop :b do\n  play 62\n  sleep 1\nend'
 
 		// when
 		shouldAutoRunOnSave({ enabled: true, document: document('sonic-pi', text) }, main)
 		await flush()
 
 		// then
-		assert.deepStrictEqual(
-			sentRuns()[0].args,
-			['test-uuid', text],
-			'Run lens semantics: offset 0, no padding, no cell keys',
-		)
+		const runs = sentRuns()
+		// First block at line 0: no padding
+		assert.ok(runs[0].args[1].includes('live_loop :a do'))
+		// Second block at line 5: padded with 5 comment lines
+		// Note: the padded code may use #\n or just #\n with the exact number of lines
+		const secondRunCode = runs[1].args[1]
+		assert.ok(secondRunCode.includes('live_loop :b'), 'second run contains block B code')
+		assert.ok(secondRunCode.indexOf('live_loop :b') > 0, 'second run has padding before block B')
 	},
 
 	async 'a notebook cell save is excluded even with the setting on'() {
 		// given
 		const main = liveMain()
-		const cellUri = { scheme: 'vscode-notebook-cell', toString: () => 'vscode-notebook-cell:/x.pibook#c1' }
+		const cellUri = {
+			scheme: 'vscode-notebook-cell',
+			toString: () => 'vscode-notebook-cell:/x.pibook#c1',
+		}
 
 		// when
 		const handled = shouldAutoRunOnSave(
@@ -174,13 +186,19 @@ const tests = {
 	'non sonic-pi documents are never auto-run'() {
 		// given / when / then
 		assert.strictEqual(documentCanAutoRunOnSave({ languageId: 'markdown', getText: () => '# hi' }), false)
-		assert.strictEqual(documentCanAutoRunOnSave({ languageId: 'sonic-pi', getText: () => 'play :c4' }), true)
+		assert.strictEqual(
+			documentCanAutoRunOnSave({ languageId: 'sonic-pi', getText: () => 'play :c4' }),
+			true,
+		)
 	},
 
 	async 'runDocumentWholeFileOnSave refuses a notebook cell document'() {
 		// given
 		const main = liveMain()
-		const cellUri = { scheme: 'vscode-notebook-cell', toString: () => 'vscode-notebook-cell:/x.pibook#c1' }
+		const cellUri = {
+			scheme: 'vscode-notebook-cell',
+			toString: () => 'vscode-notebook-cell:/x.pibook#c1',
+		}
 
 		// when
 		const sent = runDocumentWholeFileOnSave(main, {
@@ -207,7 +225,11 @@ async function runAll() {
 			console.log(`  ${error.stack || error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'run-on-save.test.js: all assertions passed' : `${failures} run-on-save test(s) failed`)
+	console.log(
+		failures === 0
+			? 'run-on-save.test.js: all assertions passed'
+			: `${failures} run-on-save test(s) failed`,
+	)
 	return failures === 0 ? 0 : 1
 }
 

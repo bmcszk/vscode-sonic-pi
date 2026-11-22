@@ -49,7 +49,10 @@ const tests = {
 		for (const name of names) {
 			assert.strictEqual(buildPreviewCode(entry('sample', name)), undefined, `no preview for "${name}"`)
 		}
-		assert.strictEqual(buildPreviewCode(entry('sample', 'drum_heavy_kick')), 'sample :drum_heavy_kick, sustain: 2')
+		assert.strictEqual(
+			buildPreviewCode(entry('sample', 'drum_heavy_kick')),
+			'sample :drum_heavy_kick, sustain: 2',
+		)
 	},
 }
 
@@ -67,7 +70,9 @@ async function run() {
 			console.log(`  ${error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'all docs-preview tests passed' : `${failures} of ${names.length} tests failed`)
+	console.log(
+		failures === 0 ? 'all docs-preview tests passed' : `${failures} of ${names.length} tests failed`,
+	)
 	process.exit(failures === 0 ? 0 : 1)
 }
 

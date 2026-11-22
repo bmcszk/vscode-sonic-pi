@@ -105,7 +105,9 @@ async function main() {
 		fs.rmSync(installRoot, { recursive: true, force: true })
 	}
 	console.log(
-		failures === 0 ? 'wire battery passed: 3 scenarios on the real daemon' : `wire battery FAILED: ${failures} of 3`,
+		failures === 0
+			? 'wire battery passed: 3 scenarios on the real daemon'
+			: `wire battery FAILED: ${failures} of 3`,
 	)
 	return failures === 0 ? 0 : 1
 }
@@ -138,8 +140,7 @@ async function mute({ host, wire }) {
 	const runMark = wire.mark()
 	await host.runner.scriptRunEnsuresServer(FILE_TEXT)
 	const started = await wire.waitFor(
-		(entry) =>
-			entry.direction === 'push' && entry.address === '/run/started' && entry.args[1] === 'eval',
+		(entry) => entry.direction === 'push' && entry.address === '/run/started' && entry.args[1] === 'eval',
 		"the daemon to report the whole-file run under the 'eval' workspace",
 		runMark,
 	)
@@ -150,13 +151,14 @@ async function mute({ host, wire }) {
 	)
 
 	const mark = wire.mark()
-	const lens = commandRow(host, host.codelenses.MUTE_COMMAND, (row) => row.arguments?.[1]?.startsWith(BLOCK_A))
+	const lens = commandRow(host, host.codelenses.MUTE_COMMAND, (row) =>
+		row.arguments?.[1]?.startsWith(BLOCK_A),
+	)
 	assert.ok(lens, `no Mute cell row for the block starting with ${JSON.stringify(BLOCK_A)}`)
 	await host.executeCommand(lens.command, ...lens.arguments)
 
 	await wire.waitFor(
-		(entry) =>
-			entry.direction === 'send' && ['/stop-job', '/stop-all-jobs'].includes(entry.address),
+		(entry) => entry.direction === 'send' && ['/stop-job', '/stop-all-jobs'].includes(entry.address),
 		'the mute click to reach the daemon',
 		mark,
 		5000,
@@ -228,9 +230,7 @@ async function bpm({ host, wire }) {
 	)
 	await wire.waitFor(
 		(entry) =>
-			entry.direction === 'push' &&
-			entry.address === '/link-bpm' &&
-			entry.args[0] === LINK_BPM_INPUT,
+			entry.direction === 'push' && entry.address === '/link-bpm' && entry.args[0] === LINK_BPM_INPUT,
 		'the daemon to report the new Link tempo',
 		mark,
 		10000,
@@ -289,7 +289,10 @@ async function drive({ host, wire }) {
 	assert.strictEqual(set.args[1], 0.75, 'the dB-linear amount for a 2.0 gain (log(2/0.25)/log(16))')
 	assert.strictEqual(set.args[2], 1, 'the set is silent (the log stays out of the cue stream)')
 
-	const echo = wire.pushesSince(mark).filter((entry) => entry.address === '/mixer/settings').pop()
+	const echo = wire
+		.pushesSince(mark)
+		.filter((entry) => entry.address === '/mixer/settings')
+		.pop()
 	assert.ok(echo, 'the daemon echoes the mixer settings after a set')
 	assert.strictEqual(echo.args[0], 2, 'the daemon must report the drive the user entered')
 	const mixerLabel = host.statusBarText(MIXER_ITEM)
@@ -301,9 +304,7 @@ async function drive({ host, wire }) {
 
 // The command a CodeLens row would dispatch: its id plus the arguments the row carries.
 function commandRow(host, command, matches) {
-	const row = host
-		.codeLenses()
-		.find((lens) => lens.command?.command === command && matches(lens.command))
+	const row = host.codeLenses().find((lens) => lens.command?.command === command && matches(lens.command))
 	return row && { command: row.command.command, arguments: row.command.arguments ?? [] }
 }
 

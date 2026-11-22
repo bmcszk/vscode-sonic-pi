@@ -21,7 +21,13 @@ const vscodeStub = {
 	},
 	window: {
 		createTextEditorDecorationType: (options) => {
-			const type = { options, disposed: false, dispose() { this.disposed = true } }
+			const type = {
+				options,
+				disposed: false,
+				dispose() {
+					this.disposed = true
+				},
+			}
 			createdDecorationTypes.push(type)
 			return type
 		},
@@ -161,7 +167,9 @@ async function run() {
 		}
 	}
 	console.log(
-		failures === 0 ? 'all live-loop badge wiring tests passed' : `${failures} of ${names.length} tests failed`,
+		failures === 0
+			? 'all live-loop badge wiring tests passed'
+			: `${failures} of ${names.length} tests failed`,
 	)
 	process.exit(failures === 0 ? 0 : 1)
 }

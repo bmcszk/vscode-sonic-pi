@@ -52,9 +52,9 @@ suite('Cue Inspector + cue-port controls', () => {
 		await host.sendControl('cue', ['/osc/test', 'arg1', 'arg2'])
 
 		await host.waitUntil(
-			() => host.readEvents().find(e => e.event === 'control' && e.name === 'cue'),
+			() => host.readEvents().find((e) => e.event === 'control' && e.name === 'cue'),
 			'the fake daemon to record the cue control event',
-			5000
+			5000,
 		)
 
 		assert.ok(true, 'the fake daemon recorded the cue push; wire-level integration verified')
