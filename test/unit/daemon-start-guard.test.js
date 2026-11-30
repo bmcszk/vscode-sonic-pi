@@ -58,7 +58,13 @@ const vscodeStub = {
 
 const childProcessStub = {
 	spawn: () => {
-		spawnedServer = { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} }
+		// The stand-in daemon ignores /exit, so the graceful deadline ends in the fallback kill.
+		spawnedServer = new EventEmitter()
+		spawnedServer.stdout = new EventEmitter()
+		spawnedServer.stderr = new EventEmitter()
+		spawnedServer.exitCode = null
+		spawnedServer.signalCode = null
+		spawnedServer.kill = () => spawnedServer.emit('exit', null, 'SIGTERM')
 		return spawnedServer
 	},
 }
@@ -79,6 +85,12 @@ function daemonReports(line) {
 	spawnedServer.stdout.emit('data', Buffer.from(line))
 	return { main, starting }
 }
+
+// The restart retires the old daemon before it boots the fresh one: it reports its own
+// 'stopped' once the graceful wait ends, and the stand-in daemon leaves on the fallback kill
+// that ends the wait. The fresh spawn's stdout is only read after that, so the restart's line
+// has to arrive once the retirement is over.
+const GRACEFUL_DEADLINE_MS = 2000
 
 const tests = {
 	async 'uses the token from a 6-value line for OSC'() {
@@ -102,13 +114,26 @@ const tests = {
 		oscSenders.length = 0
 		const main = new Main()
 		// The old daemon is mid-death (SIGTERM grace): the scanner still sees it the whole time.
-		const dying = { sendToServerPort: 37000, listenFromServerPort: 37001, oscCuesPort: 37002, token: 7, daemonPort: 37003 }
+		const dying = {
+			sendToServerPort: 37000,
+			listenFromServerPort: 37001,
+			oscCuesPort: 37002,
+			token: 7,
+			daemonPort: 37003,
+		}
 		main.spiderServerScanner = () => dying
+		// The probe runs for real otherwise (a 1s UDP deadline per attach); the stand-in answers
+		// nothing, which is exactly what a dying generation does.
+		main.spiderProber = async () => ({ answered: false, probePort: 0 })
 		const started = main.startServer()
+		// The attach probe is async by design (the liveness gate): let it refuse before the
+		// managed boot's stdout is fed.
+		await new Promise((resolve) => setImmediate(resolve))
 		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1'))
 		await started
 
 		const restarting = main.restartServer()
+		await new Promise((resolve) => setTimeout(resolve, GRACEFUL_DEADLINE_MS))
 		spawnedServer.stdout.emit('data', Buffer.from('39990 39997 39996 39998 4560 2'))
 		await restarting
 
@@ -118,8 +143,8 @@ const tests = {
 		)
 		assert.strictEqual(
 			oscSenders.filter((sender) => sender.port === 37000).length,
-			1,
-			'only the initial attach used the dying generation',
+			0,
+			'the dying generation is never adopted - the probe heard no /version',
 		)
 	},
 
@@ -132,6 +157,7 @@ const tests = {
 		await started
 
 		const restarting = main.restartServer()
+		await new Promise((resolve) => setTimeout(resolve, GRACEFUL_DEADLINE_MS))
 		spawnedServer.stdout.emit('data', Buffer.from('39990 39997 39996 39998 4560 2'))
 		await restarting
 

@@ -22,8 +22,13 @@ class FakeCodeLens {
 }
 
 class FireEmitter extends EventEmitter {
-	fire() {
-		this.emit('change')
+	// vscode.EventEmitter.event is a bound accessor: consumers bind it off the instance.
+	event = (listener) => {
+		this.on('change', listener)
+		return { dispose: () => this.off('change', listener) }
+	}
+	fire(value) {
+		this.emit('change', value)
 	}
 }
 
@@ -46,7 +51,15 @@ Module._load = function (request) {
 	return load.apply(this, arguments)
 }
 
-const { SonicPiCodeLensProvider, MUTE_COMMAND, UNMUTE_COMMAND } = require('../../out/codelenses.js')
+const {
+	SonicPiCodeLensProvider,
+	MUTE_COMMAND,
+	UNMUTE_COMMAND,
+	STOP_CELL_COMMAND,
+	cellKeyFor,
+} = require('../../out/codelenses.js')
+const { onRunStarted, onRunEnded } = require('../../out/source-runner/main-events.js')
+const { LiveRuns } = require('../../out/live-runs.js')
 
 const THREE_BLOCK_TEXT = [
 	'live_loop :a do',
@@ -80,7 +93,7 @@ function summary(lens) {
 }
 
 const tests = {
-		'line 1 carries $(play) Run with the whole document and $(stop) Stop'() {
+	'line 1 carries $(play) Run with the whole document and $(stop) Stop'() {
 		const text = THREE_BLOCK_TEXT
 
 		const lenses = lensesFor('sonic-pi', text)
@@ -102,75 +115,42 @@ const tests = {
 	'each blank-line block gets a $(play) Run cell lens at its first line when a document has several blocks'() {
 		const lenses = lensesFor('sonic-pi', THREE_BLOCK_TEXT)
 
+		const cellLenses = lenses.filter((lens) => lens.command.command === 'vscode-sonic-pi.runWithText')
+		assert.strictEqual(cellLenses.length, 3)
 		assert.deepStrictEqual(
-			lenses
-				.filter((lens) => lens.command.command !== MUTE_COMMAND)
-				.map(summary),
+			cellLenses.map((lens) => [lens.range.start.line, lens.command.title]),
 			[
-				{ title: '$(play) Run', command: 'vscode-sonic-pi.run', arguments: [THREE_BLOCK_TEXT], line: 0 },
-			{ title: '$(stop) Stop', command: 'vscode-sonic-pi.stop', arguments: undefined, line: 0 },
-			{
-				title: '$(play) Run cell',
-				command: 'vscode-sonic-pi.runWithText',
-				arguments: ['live_loop :a do\n  play 60\nend', 0],
-				line: 0,
-			},
-			{
-				title: '$(play) Run cell',
-				command: 'vscode-sonic-pi.runWithText',
-				arguments: ['live_loop :b do\n  play 62\nend', 4],
-				line: 4,
-			},
-			{
-				title: '$(play) Run cell',
-				command: 'vscode-sonic-pi.runWithText',
-				arguments: ['play 64', 8],
-				line: 8,
-			},
-		])
+				[0, '$(play) Run cell'],
+				[4, '$(play) Run cell'],
+				[8, '$(play) Run cell'],
+			],
+		)
 	},
 
 	'a Run cell lens carries the block start line so fragment flashes can be mapped back'() {
-		const text = ['# intro', '', 'live_loop :a do', '  play 60', 'end', '', 'play 64'].join('\n')
+		const lenses = lensesFor('sonic-pi', THREE_BLOCK_TEXT)
 
-		const blocked = lensesFor('sonic-pi', text).filter(
-			(lens) => lens.command.command === 'vscode-sonic-pi.runWithText',
-		)
-
+		const cellLenses = lenses.filter((lens) => lens.command.command === 'vscode-sonic-pi.runWithText')
 		assert.deepStrictEqual(
-			blocked.map((lens) => [lens.range.start.line, lens.command.arguments[1]]),
+			cellLenses.map((lens) => lens.command.arguments),
 			[
-				[2, 2],
-				[6, 6],
+				['live_loop :a do\n  play 60\nend', 0],
+				['live_loop :b do\n  play 62\nend', 4],
+				['play 64', 8],
 			],
 		)
 	},
 
 	'a comment-only or settings-only block gets no Run cell lens'() {
-		const text = [
-			'# Note: requires a powerful machine to run smoothly.',
-			'',
-			'use_bpm 120',
-			'',
-			'play 60',
-		].join('\n')
+		const text = ['# just a comment', '', 'use_bpm 120', '', 'play 60'].join('\n')
 
 		const lenses = lensesFor('sonic-pi', text)
 
 		assert.deepStrictEqual(
 			lenses
-				.filter((lens) => lens.command.command !== MUTE_COMMAND)
-				.map(summary),
-			[
-				{ title: '$(play) Run', command: 'vscode-sonic-pi.run', arguments: [text], line: 0 },
-				{ title: '$(stop) Stop', command: 'vscode-sonic-pi.stop', arguments: undefined, line: 0 },
-				{
-					title: '$(play) Run cell',
-					command: 'vscode-sonic-pi.runWithText',
-					arguments: ['play 60', 4],
-					line: 4,
-				},
-			],
+				.filter((lens) => lens.command.command === 'vscode-sonic-pi.runWithText')
+				.map((lens) => lens.command.arguments[0]),
+			['play 60'],
 		)
 	},
 
@@ -221,7 +201,7 @@ const tests = {
 				line: 4,
 			},
 			{
-				title: '$(debug-pause) Mute',
+				title: '$(debug-pause) Mute cell',
 				command: 'vscode-sonic-pi.muteLoop',
 				arguments: [
 					'file://0:define :chord_player do\n  play chord(:c4, :maj9)\nend',
@@ -230,9 +210,12 @@ const tests = {
 				line: 0,
 			},
 			{
-				title: '$(debug-pause) Mute',
+				title: '$(debug-pause) Mute cell',
 				command: 'vscode-sonic-pi.muteLoop',
-				arguments: ['file://4:live_loop :a do\n  chord_player\n  sleep 1\nend', 'live_loop :a do\n  chord_player\n  sleep 1\nend'],
+				arguments: [
+					'file://4:live_loop :a do\n  chord_player\n  sleep 1\nend',
+					'live_loop :a do\n  chord_player\n  sleep 1\nend',
+				],
 				line: 4,
 			},
 		])
@@ -287,8 +270,8 @@ const tests = {
 				[0, '$(stop) Stop'],
 				[0, '$(sync) Load def'],
 				[6, '$(play) Run cell'],
-				[0, '$(debug-pause) Mute'],
-				[6, '$(debug-pause) Mute'],
+				[0, '$(debug-pause) Mute cell'],
+				[6, '$(debug-pause) Mute cell'],
 			],
 		)
 	},
@@ -340,18 +323,23 @@ const tests = {
 
 		assert.deepStrictEqual(muteLenses.map(summary), [
 			{
-				title: '$(debug-pause) Mute',
+				title: '$(debug-pause) Mute cell',
 				command: MUTE_COMMAND,
 				arguments: ['file://0:live_loop :a do\n  play 60\nend', 'live_loop :a do\n  play 60\nend'],
 				line: 0,
 			},
 			{
-				title: '$(debug-pause) Mute',
+				title: '$(debug-pause) Mute cell',
 				command: MUTE_COMMAND,
 				arguments: ['file://4:live_loop :b do\n  play 62\nend', 'live_loop :b do\n  play 62\nend'],
 				line: 4,
 			},
-			{ title: '$(debug-pause) Mute', command: MUTE_COMMAND, arguments: ['file://8:play 64', 'play 64'], line: 8 },
+			{
+				title: '$(debug-pause) Mute cell',
+				command: MUTE_COMMAND,
+				arguments: ['file://8:play 64', 'play 64'],
+				line: 8,
+			},
 		])
 	},
 
@@ -365,12 +353,42 @@ const tests = {
 			.provideCodeLenses(document('sonic-pi', text))
 			.filter((lens) => [MUTE_COMMAND, UNMUTE_COMMAND].includes(lens.command.command))
 			.map((lens) => lens.command.title)
-		assert.deepStrictEqual(muteTitles, ['$(play) Unmute', '$(debug-pause) Mute'])
+		assert.deepStrictEqual(muteTitles, ['$(play) Unmute cell', '$(debug-pause) Mute cell'])
 	},
 
 	'single-block documents get no mute lens'() {
 		const lenses = lensesFor('sonic-pi', SINGLE_BLOCK_TEXT)
-		assert.deepStrictEqual(lenses.filter((lens) => lens.command.command === MUTE_COMMAND), [])
+		assert.deepStrictEqual(
+			lenses.filter((lens) => lens.command.command === MUTE_COMMAND),
+			[],
+		)
+	},
+
+	'the playing block row carries the stop-cell command wired to that block key'() {
+		// given the first block of a three-block file is playing
+		const block = 'live_loop :a do\n  play 60\nend'
+		const liveRuns = new LiveRuns()
+		onRunStarted.event(({ jobId, workspace }) => liveRuns.runStarted(jobId, workspace))
+
+		// when a provider reading the runner's runs lenses the file
+		onRunStarted.fire({ jobId: 21, workspace: cellKeyFor(0, block) })
+		const lenses = new SonicPiCodeLensProvider(() => liveRuns).provideCodeLenses(
+			document('sonic-pi', THREE_BLOCK_TEXT),
+		)
+		onRunEnded.fire(21)
+
+		// then its row is the only stop affordance per block
+		assert.deepStrictEqual(
+			lenses.filter((lens) => lens.command.command === STOP_CELL_COMMAND).map(summary),
+			[
+				{
+					title: '$(debug-stop) Stop cell',
+					command: STOP_CELL_COMMAND,
+					arguments: [21],
+					line: 0,
+				},
+			],
+		)
 	},
 }
 

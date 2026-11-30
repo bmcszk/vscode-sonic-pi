@@ -190,8 +190,11 @@ const tests = {
 	},
 
 	async 'ready client flips status from starting to ready and fires the ready listener'() {
-		const { ensureLspClient, getLspCapabilityStatus, onLspClientReady } =
-			require('../../out/lsp/shared-client.js')
+		const {
+			ensureLspClient,
+			getLspCapabilityStatus,
+			onLspClientReady,
+		} = require('../../out/lsp/shared-client.js')
 
 		// given: a registrar subscribing for readiness before any boot
 		const ready = []

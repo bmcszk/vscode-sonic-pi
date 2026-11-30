@@ -189,12 +189,10 @@ const tests = {
 		main.setupOscReceiver()
 		const events = []
 		main.onSupersonicDevices.on('event', (value) => events.push(value))
-		main.fireSupersonicDevices('/supersonic/devices', [
-			'system',
-			'System Default',
-			'System Default',
-			'Ryzen HD Audio Controller Speaker',
-		])
+		const args = ['system', 'System Default', 'System Default', 'Ryzen HD Audio Controller Speaker']
+		// The push rides the OSC receive path: the handler owns the filtering, not a Main method.
+		const osc = oscInstances[oscInstances.length - 1]
+		osc.fire('/supersonic/devices', { args })
 		assert.deepStrictEqual(events, [
 			{
 				kind: 'output',
@@ -207,12 +205,10 @@ const tests = {
 		main.setupOscReceiver()
 		const events = []
 		main.onSupersonicDevices.on('event', (value) => events.push(value))
-		main.fireSupersonicDevices('/supersonic/input-devices', [
-			'System Default',
-			20,
-			'System Default',
-			'Patchbay (16 ch)',
-		])
+		const args = ['System Default', 20, 'System Default', 'Patchbay (16 ch)']
+		// The push rides the OSC receive path: the handler owns the filtering, not a Main method.
+		const osc = oscInstances[oscInstances.length - 1]
+		osc.fire('/supersonic/input-devices', { args })
 		assert.deepStrictEqual(events, [
 			{ kind: 'input', names: ['System Default', 'System Default', 'Patchbay (16 ch)'] },
 		])
@@ -223,7 +219,9 @@ const tests = {
 		const events = []
 		main.onSupersonicDevices.on('event', (value) => events.push(value))
 		const raw = ['PipeWire', '', 2, 'ALSA', 20, 'System Default', 'follows-default,synthetic', 'desc']
-		main.fireSupersonicDevices('/supersonic/device-table', raw)
+		// The push rides the OSC receive path: the handler owns the raw-table storage, not a Main method.
+		const osc = oscInstances[oscInstances.length - 1]
+		osc.fire('/supersonic/device-table', { args: raw })
 		assert.deepStrictEqual(events, [{ kind: 'table', names: raw.filter((a) => typeof a === 'string') }])
 		assert.deepStrictEqual(main.lastDeviceTable, raw, 'raw table kept for later parsing')
 	},

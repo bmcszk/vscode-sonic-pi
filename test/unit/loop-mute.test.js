@@ -48,6 +48,9 @@ FakeOsc.Message = class {
 }
 FakeOsc.DatagramPlugin = class {}
 
+// Warnings the bridge shows the user: a mute that has nothing to stop must say so.
+const warnings = []
+
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
 		fire(value) {
@@ -90,7 +93,9 @@ const vscodeStub = {
 		createTreeView: () => ({ title: '', dispose() {} }),
 		createTextEditorDecorationType: () => ({}),
 		showInformationMessage: async () => undefined,
-		showWarningMessage: async () => undefined,
+		showWarningMessage: async (text) => {
+			warnings.push(text)
+		},
 		activeTextEditor: undefined,
 		visibleTextEditors: [],
 		onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
@@ -102,6 +107,7 @@ const vscodeStub = {
 		onDidChangeConfiguration: () => ({ dispose() {} }),
 		onDidChangeTextDocument: () => ({ dispose() {} }),
 		onDidOpenTextDocument: () => ({ dispose() {} }),
+		onDidSaveTextDocument: () => ({ dispose() {} }),
 		workspaceFolders: [],
 		onDidCloseTextDocument: () => ({ dispose() {} }),
 		registerTextDocumentContentProvider: () => ({ dispose() {} }),
@@ -118,7 +124,9 @@ class FakeMain {
 	constructor() {
 		for (const name of [
 			'onRunStarted',
+			'onWorkspaceStarted',
 			'onRunEnded',
+			'onAllRunsCompleted',
 			'onFlash',
 			'onServerState',
 			'onVersion',
@@ -127,12 +135,17 @@ class FakeMain {
 			'onReceiverOpened',
 			'onCue',
 			'onMixerSettings',
+			'onSessionBpm',
 			'onLinkBpm',
 			'onLinkPeers',
 			'onSupersonicDevices',
+			'onLiveLoopScope',
+			'onLiveLoopScopeEnded',
 		]) {
 			this[name] = new StubEmitter()
 		}
+		this.liveLoopScope = { clear() {}, list: () => [] }
+		this.stopsCell = true
 		this.events = []
 		this.runCodeCalls = []
 		FakeMain.instances.push(this)
@@ -141,8 +154,11 @@ class FakeMain {
 		FakeMain.instances = []
 	}
 	checkSonicPiPath() {}
+	// A stop answers whether it stopped anything: the mute bridge warns the user when nothing was
+	// playing. A test that wants that answer turns this off.
 	stopCell(cells) {
 		this.events.push('stopCell:' + cells.join(','))
+		return this.stopsCell
 	}
 	stopAllJobs() {
 		this.events.push('stopAll')
@@ -198,6 +214,21 @@ const tests = {
 			{ code: entry.code, cells: entry.cells },
 			{ code: 'loop 60', cells: ['cell-a'] },
 			'the registry kept the cell last-run code and its cells',
+		)
+	},
+	async 'a mute with nothing playing says so instead of stopping the session'() {
+		warnings.length = 0
+		const main = activateRunner()
+		main.stopsCell = false
+		runner.muteCellByKeys(['cell-a'], 'loop 60')
+		await flush()
+		assert.deepStrictEqual(main.events, ['stopCell:cell-a'], 'the mute named just that cell')
+		assert.ok(!main.events.includes('stopAll'), 'a mute never falls through to the session stop')
+		assert.strictEqual(warnings.length, 1, 'the user is told why nothing stopped')
+		assert.match(warnings[0], /nothing is playing/, 'the warning says nothing is playing')
+		assert.ok(
+			runner.unmuteCellByKeys(['cell-a']) !== undefined,
+			'the cell is muted, so Unmute re-runs it',
 		)
 	},
 	async 'unmute re-sends the code with the same workspace and never stops the session'() {

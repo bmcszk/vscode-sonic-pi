@@ -14,11 +14,23 @@ const suites = fs
 	.filter((file) => file.endsWith('.test.js') && !file.startsWith('.'))
 	.sort()
 
+// Per-suite watchdog: a suite that hangs (an unhandled wait, a socket keeping the loop alive
+// on a runner without local services) must fail fast with the suite NAMED, not eat the whole
+// job's timeout and leave the culprit anonymous. 60s is far above the slowest suite's local
+// runtime (~5s); a CI-only stall cannot outlive it.
+const SUITE_TIMEOUT_MS = 60_000
+
 const failed = []
 for (const suite of suites) {
 	const result = spawnSync(process.execPath, [path.join(unitDir, suite)], {
 		stdio: 'inherit',
+		timeout: SUITE_TIMEOUT_MS,
 	})
+	if (result.error && result.error.code === 'ETIMEDOUT') {
+		failed.push(suite)
+		console.error(`\n### ${suite} TIMED OUT after ${SUITE_TIMEOUT_MS / 1000}s (hung suite, killed)`)
+		continue
+	}
 	if (result.status !== 0) {
 		failed.push(suite)
 		console.error(`\n### ${suite} exited ${result.status}`)

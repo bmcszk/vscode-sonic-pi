@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Status bar: server-state machine (stopped/starting/running) + version text + volume
-// input mapping are pure; tested against a fake status-bar item and fake input, like playing-lines.
+// Status bar: server-state machine (stopped/starting/running) + version text + tempo text
+// and the single volume surface are pure; tested against a fake status-bar item and fake
+// input, like playing-lines.
 const assert = require('assert')
 const Module = require('module')
 const { EventEmitter } = require('events')
@@ -31,12 +32,16 @@ const mixerItem = new FakeStatusBarItem()
 const linkItem = new FakeStatusBarItem()
 let createdItems = []
 let inputBoxPrompt
-let inputBoxResponse
+let inputBoxResponses = []
 let errorMessages = []
+let lastInputBoxValue
+let quickPickAction
+let lastQuickPickItems
 
 const vscodeStub = {
 	EventEmitter,
 	StatusBarAlignment: { Left: 1, Right: 2 },
+	QuickPickItemKind: { Separator: -1, Default: 0 },
 	window: {
 		createStatusBarItem: (alignment, priority) => {
 			createdItems.push({ alignment, priority })
@@ -47,11 +52,16 @@ const vscodeStub = {
 		},
 		showInputBox: (options) => {
 			inputBoxPrompt = options && options.prompt
-			return Promise.resolve(inputBoxResponse)
+			lastInputBoxValue = options && options.value
+			return Promise.resolve(inputBoxResponses.shift())
 		},
 		showErrorMessage: (message) => {
 			errorMessages.push(message)
 			return Promise.resolve(undefined)
+		},
+		showQuickPick: (items) => {
+			lastQuickPickItems = items
+			return Promise.resolve(items.find((candidate) => candidate.action === quickPickAction))
 		},
 	},
 }
@@ -66,7 +76,6 @@ const {
 	formatStatusLabel,
 	deafnessLabel,
 	parseVersionReply,
-	parseVolumeInput,
 	SonicPiStatusBar,
 } = require('../../out/statusbar.js')
 
@@ -98,22 +107,8 @@ test('version reply rejects missing or non-string version', () => {
 	assert.strictEqual(parseVersionReply([42]), undefined)
 })
 
-test('volume input parses plain numbers and clamps to 0-100', () => {
-	assert.strictEqual(parseVolumeInput('42'), 42)
-	assert.strictEqual(parseVolumeInput(' 73% '), 73)
-	assert.strictEqual(parseVolumeInput('-5'), 0)
-	assert.strictEqual(parseVolumeInput('150'), 100)
-})
-
-test('volume input rejects non-numeric text', () => {
-	assert.strictEqual(parseVolumeInput('loud'), undefined)
-	assert.strictEqual(parseVolumeInput(''), undefined)
-})
-
 const mixerBridge = {
 	setDrive: () => {},
-	setLpf: () => {},
-	setHpf: () => {},
 	setStereo: () => {},
 	setInvert: () => {},
 }
@@ -133,7 +128,7 @@ test('status bar starts hidden-stopped and re-renders on state change', () => {
 	bar.setServerState('running')
 	assert.strictEqual(item.text, '$(radio-tower) Sonic Pi')
 	assert.ok(item.shown > 0)
-	assert.strictEqual(item.command, 'vscode-sonic-pi.masterVolume')
+	assert.ok(!item.command, 'server state carries no action - volume has one home')
 	bar.dispose()
 	assert.ok(item.disposed)
 })
@@ -162,11 +157,16 @@ test('version reply updates the label', () => {
 	})
 	bar.setServerState('running')
 	bar.setVersion('5.2.2')
-	assert.strictEqual(item.text, '$(radio-tower) Sonic Pi 5.2.2', 'the first status-bar item holds the label')
+	assert.strictEqual(
+		item.text,
+		'$(radio-tower) Sonic Pi 5.2.2',
+		'the first status-bar item holds the label',
+	)
 	bar.dispose()
 })
 
-test('volume quick pick sends the mapped value', async () => {
+test('the mixer popover is the single volume surface and sends the mapped value', async () => {
+	// given
 	const sent = []
 	createdItems = []
 	const bar = new SonicPiStatusBar({
@@ -174,14 +174,22 @@ test('volume quick pick sends the mapped value', async () => {
 		sendMasterVolume: (value) => sent.push(value),
 		...mixerBridge,
 	})
-	inputBoxResponse = '80%'
-	await bar.showVolumeQuickPick()
+	bar.setServerState('running')
+
+	// when
+	quickPickAction = 'volume'
+	inputBoxResponses = ['80%']
+	await bar.showMixerQuickPick()
+
+	// then
 	assert.deepStrictEqual(sent, [80])
 	assert.strictEqual(inputBoxPrompt, 'Master volume (0-100)')
+	assert.strictEqual(lastInputBoxValue, '100', 'the box opens at the volume this window last set')
 	bar.dispose()
 })
 
-test('volume quick pick ignores cancel and rejects non-numeric input', async () => {
+test('a volume set and a daemon push both move the single volume surface', async () => {
+	// given
 	const sent = []
 	createdItems = []
 	const bar = new SonicPiStatusBar({
@@ -189,13 +197,69 @@ test('volume quick pick ignores cancel and rejects non-numeric input', async () 
 		sendMasterVolume: (value) => sent.push(value),
 		...mixerBridge,
 	})
-	inputBoxResponse = undefined
-	await bar.showVolumeQuickPick()
+	bar.setServerState('running')
+
+	// when the window sets 80 and the daemon answers with its own 0.8
+	quickPickAction = 'volume'
+	inputBoxResponses = ['80%']
+	await bar.showMixerQuickPick()
+	bar.setMixerSettings({ drive: 1.0, volume: 0.8 })
+
+	// then
+	assert.deepStrictEqual(sent, [80])
+	assert.strictEqual(
+		mixerItem.text,
+		'$(tunnel-horizontal) vol 80% · drive 1.0 · stereo',
+		'the mixer item text owns the one volume number',
+	)
+	assert.ok(createdItems.length === 4, 'four items exist and only the mixer item carries a volume command')
+	bar.dispose()
+})
+
+test('the volume box reopens at the last volume this window set', async () => {
+	// given
+	const sent = []
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: (value) => sent.push(value),
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+
+	// when 40 is set, then the box is opened again and cancelled
+	quickPickAction = 'volume'
+	inputBoxResponses = ['40']
+	await bar.showMixerQuickPick()
+	inputBoxResponses = [undefined]
+	await bar.showMixerQuickPick()
+
+	// then
+	assert.strictEqual(lastInputBoxValue, '40', 'a half-typed volume is never replaced by a full one')
+	assert.deepStrictEqual(sent, [40], 'cancelling sends nothing')
+	bar.dispose()
+})
+
+test('the volume box rejects non-numeric input and keeps the last good volume', async () => {
+	// given
+	const sent = []
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: (value) => sent.push(value),
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	errorMessages = []
+
+	// when
+	quickPickAction = 'volume'
+	inputBoxResponses = ['loud']
+	await bar.showMixerQuickPick()
+
+	// then
 	assert.deepStrictEqual(sent, [])
-	inputBoxResponse = 'loud'
-	await bar.showVolumeQuickPick()
-	assert.deepStrictEqual(sent, [])
-	assert.strictEqual(errorMessages.length, 1)
+	assert.deepStrictEqual(errorMessages, ['Volume must be a number from 0 to 100'])
 	bar.dispose()
 })
 
@@ -227,17 +291,64 @@ test('deafness item shows while running but not receiving, clears on receiving o
 	assert.ok(mixerItem.disposed)
 })
 
-let linkInputOptions
-let linkInputResponse
+test('mixer popover toggles stereo and invert immediately and a settings push keeps them', async () => {
+	// given
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	assert.strictEqual(
+		mixerItem.text,
+		'$(tunnel-horizontal) vol 100% · drive 1.0 · stereo',
+		'the item starts from the daemon defaults',
+	)
 
-const linkBridge = {
-	...mixerBridge,
-	sendLinkBpm: (_bpm) => {},
-}
+	// when
+	quickPickAction = 'stereo'
+	await bar.showMixerQuickPick()
+
+	// then
+	assert.strictEqual(
+		mixerItem.text,
+		'$(tunnel-horizontal) vol 100% · drive 1.0 · mono',
+		'the requested stereo state renders without waiting for a push',
+	)
+
+	// when the daemon pushes only drive and volume
+	bar.setMixerSettings({ drive: 1.5, volume: 0.6 })
+
+	// then
+	assert.strictEqual(
+		mixerItem.text,
+		'$(tunnel-horizontal) vol 60% · drive 1.5 · mono',
+		'the push updates its own fields without resetting the local stereo toggle',
+	)
+
+	// when
+	quickPickAction = 'invert'
+	await bar.showMixerQuickPick()
+	bar.setMixerSettings({ drive: 1.2, volume: 0.5 })
+
+	// then
+	assert.strictEqual(
+		mixerItem.text,
+		'$(tunnel-horizontal) vol 50% · drive 1.2 · mono · invert',
+		'the invert toggle also survives later pushes',
+	)
+	assert.ok(
+		lastQuickPickItems.some((item) => item.label.includes('unavailable in Sonic Pi 5.0.x')),
+		'the popover keeps the upstream-missing filters visible and honest',
+	)
+	bar.dispose()
+})
 
 // The setLinkBpm command lives in the extension host; statusbar exposes the input flow it
 // needs: the current bpm as the default value and the parsed send through the bridge.
-test('link item stays hidden until the first push, then shows and live-updates', () => {
+test('no tempo push leaves the item hidden - a session without a reported tempo never shows 60', () => {
+	// given
 	createdItems = []
 	linkItem.shown = 0
 	linkItem.hidden = 0
@@ -246,29 +357,196 @@ test('link item stays hidden until the first push, then shows and live-updates',
 		sendMasterVolume: () => {},
 		...mixerBridge,
 	})
+
+	// when a server runs and plays without the daemon reporting any tempo
+	bar.setServerState('running')
+	bar.setServerState('stopped')
+	bar.setServerState('running')
+
+	// then
 	assert.strictEqual(createdItems.length, 4, 'four status-bar items exist (main, deaf, mixer, link)')
-	assert.strictEqual(linkItem.shown, 0, 'link item hidden until the first push')
-	bar.setLinkData({ bpm: 122.4 })
-	assert.strictEqual(linkItem.text, '♪ 122.4')
-	assert.strictEqual(linkItem.shown, 1)
-	assert.strictEqual(linkItem.command, 'vscode-sonic-pi.setLinkBpm')
-	bar.setLinkData({ peers: 3 })
-	assert.strictEqual(linkItem.text, '♪ 122.4 · ⇄3', 'peers push merges with last bpm')
-	assert.strictEqual(linkItem.shown, 2, 'each push live-updates')
+	assert.strictEqual(linkItem.shown, 0, 'the tempo item never appears without tempo data')
+	assert.strictEqual(bar.getCurrentBpm(), undefined, 'and no bpm is invented for the prompt default')
 	bar.dispose()
 	assert.ok(linkItem.disposed)
 })
 
-test('link data remembers the current bpm for the input default', () => {
+test('a run tempo push shows the session tempo, and Link activity renders beside it', () => {
+	// given
 	createdItems = []
 	const bar = new SonicPiStatusBar({
 		sendVersionRequest: () => {},
 		sendMasterVolume: () => {},
 		...mixerBridge,
 	})
-	assert.strictEqual(bar.getCurrentBpm(), undefined)
+	bar.setServerState('running')
+
+	// when the daemon reports the tempo the run actually held
+	bar.setLinkData({ sessionBpm: 120 })
+
+	// then
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm')
+	assert.strictEqual(linkItem.command, 'vscode-sonic-pi.setLinkBpm')
+
+	// when Link peers join the session
+	bar.setLinkData({ peers: 3 })
+
+	// then
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · ⇄3', 'peers merge with the session tempo')
+	bar.dispose()
+})
+
+test('a link tempo push after a run tempo keeps ONE value: the file tempo wins', () => {
+	// given
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+
+	// when a link tempo lands after a run tempo (both known and different)
+	bar.setLinkData({ sessionBpm: 120 })
 	bar.setLinkData({ bpm: 122.4 })
-	assert.strictEqual(bar.getCurrentBpm(), 122.4)
+
+	// then the label shows exactly ONE tempo - the file's (what the playing code follows).
+	// The user's rule: never two values in the status bar.
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm')
+	assert.strictEqual(bar.getCurrentBpm(), 120, 'the prompt default is the file tempo')
+	// tooltip carries the Link fact (it may differ from the file tempo)
+	assert.ok(linkItem.tooltip.includes('Link clock runs at 122.4'))
+	assert.ok(linkItem.tooltip.includes('numeric use_bpm does not follow it'))
+	bar.dispose()
+})
+
+test('a zero peer count shows beside the tempo instead of vanishing', () => {
+	// given
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+
+	// when
+	bar.setLinkData({ sessionBpm: 120 })
+	bar.setLinkData({ peers: 0 })
+
+	// then
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · ⇄0')
+	bar.dispose()
+})
+
+test('showMixerQuickPick is non-reentrant: second dispatch while first awaits commits exactly once', async () => {
+	// given
+	const sentDrive = []
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		setDrive: (v) => sentDrive.push(v),
+		setStereo: () => {},
+		setInvert: () => {},
+	})
+	bar.setServerState('running')
+
+	// The first showMixerQuickPick picks 'drive' and we never resolve the input box.
+	// A second concurrent call must be blocked by the inFlight guard.
+	let firstCallDone = false
+	let secondCallDone = false
+	let firstInputBoxResolve
+	const firstInputBox = new Promise((resolve) => {
+		firstInputBoxResolve = resolve
+	})
+
+	// Replace showInputBox to control resolution
+	const originalShowInputBox = vscodeStub.window.showInputBox
+	vscodeStub.window.showInputBox = (options) => {
+		if (options.prompt === 'Drive (e.g., 1.0, 1.5, 2.0)') {
+			return firstInputBox
+		}
+		return Promise.resolve(undefined)
+	}
+
+	// Fire both calls concurrently
+	const p1 = (async () => {
+		quickPickAction = 'drive'
+		await bar.showMixerQuickPick()
+		firstCallDone = true
+	})()
+	// The second call should see inFlight and return immediately without opening another box
+	const p2 = (async () => {
+		quickPickAction = 'drive'
+		await bar.showMixerQuickPick()
+		secondCallDone = true
+	})()
+
+	// Allow the first input box to resolve with '2'
+	firstInputBoxResolve('2')
+	await p1
+	await p2
+
+	// then
+	assert.strictEqual(firstCallDone, true, 'first call completes')
+	assert.strictEqual(secondCallDone, true, 'second call returns (does not hang)')
+	assert.deepStrictEqual(sentDrive, [2], 'exactly one setDrive call with 2')
+
+	// Restore
+	vscodeStub.window.showInputBox = originalShowInputBox
+	bar.dispose()
+})
+
+test('the mixer item hides when the server state leaves running', () => {
+	// given a window whose mixer item shows a live server
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	const hiddenWhileRunning = mixerItem.hidden
+
+	// when the keepalive strikes declare the daemon dead and the state reports it
+	bar.setServerState('stopped')
+
+	// then the volume surface hides with the server instead of claiming a corpse is alive
+	assert.strictEqual(
+		mixerItem.hidden - hiddenWhileRunning,
+		1,
+		'the mixer item does not outlive the server state',
+	)
+	bar.dispose()
+})
+
+// The setLinkBpm click gate (bean sonic-pi-sjqk) reads two things off the item: whether a
+// numeric session tempo is live, and the tempo to prefill when it is not. The click path
+// itself is pinned in link-status.test.js against the real command handler.
+test('the session tempo is readable for the click gate and clears when all runs complete', () => {
+	// given
+	createdItems = []
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'no run tempo before the daemon reports one')
+
+	// when a numeric use_bpm run reports its tempo, with Link activity beside it
+	bar.setLinkData({ sessionBpm: 120, bpm: 125, peers: 2 })
+
+	// then the gate sees it and the label still shows the one (file) tempo
+	assert.strictEqual(bar.getSessionBpm(), 120, 'the gate sees the live numeric tempo')
+	assert.strictEqual(linkItem.text, '$(watch) 120 bpm · ⇄2')
+
+	// when the run ends
+	bar.clearSessionBpm()
+
+	// then the gate is open again and the Link tempo takes the label
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'the gate clears on run end')
+	assert.strictEqual(bar.getCurrentBpm(), 125, 'the prompt falls back to the Link tempo')
+	assert.strictEqual(linkItem.text, '$(watch) 125 bpm · ⇄2')
 	bar.dispose()
 })
 

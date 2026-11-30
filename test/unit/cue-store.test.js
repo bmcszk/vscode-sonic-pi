@@ -47,9 +47,15 @@ const test = async () => {
 		store.add(cue(2, 2, '/run/ended', ''))
 		store.add(cue(3, 3, '/log', ''))
 		store.setFilter('START')
-		assert.deepStrictEqual(store.list().map((c) => c.id), [1])
+		assert.deepStrictEqual(
+			store.list().map((c) => c.id),
+			[1],
+		)
 		store.setFilter('EnD')
-		assert.deepStrictEqual(store.list().map((c) => c.id), [2])
+		assert.deepStrictEqual(
+			store.list().map((c) => c.id),
+			[2],
+		)
 		store.setFilter(undefined)
 		assert.strictEqual(store.list().length, 3, 'undefined clears the filter')
 		store.setFilter('')

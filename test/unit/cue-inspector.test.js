@@ -228,8 +228,8 @@ const runTests = async () => {
 		assert.strictEqual(inspector.getChildren().length, 1, 'resumed should show list again')
 	})
 
-	// Test 5: clear command empties the store
-	assertTest('clear command empties the store', () => {
+	// Test 5: clear command empties the store and shows empty-state
+	assertTest('clear command empties the store and shows empty-state', () => {
 		const store = new CueStore()
 		store.add({ time: 1000, id: 1, address: '/a', args: '' })
 		store.add({ time: 2000, id: 2, address: '/b', args: '' })
@@ -238,7 +238,10 @@ const runTests = async () => {
 		assert.strictEqual(inspector.getChildren().length, 2)
 
 		inspector.clear()
-		assert.strictEqual(inspector.getChildren().length, 0)
+		const children = inspector.getChildren()
+		assert.strictEqual(children.length, 1, 'should show empty-state after clear')
+		const item = inspector.getTreeItem(children[0])
+		assert.strictEqual(item.contextValue, 'cue-empty', 'empty state should have distinct contextValue')
 		assert.strictEqual(store.list().length, 0, 'store itself should be cleared')
 	})
 
@@ -259,7 +262,10 @@ const runTests = async () => {
 		const edit = vscodeCalls.edits[0]
 		assert.ok(edit.edits && edit.edits.length > 0, 'edit should have replacements')
 		const replacement = edit.edits[0]
-		assert.ok(replacement.text.includes('sync :/run/started'), `should insert 'sync :/run/started', got: ${replacement.text}`)
+		assert.ok(
+			replacement.text.includes('sync :/run/started'),
+			`should insert 'sync :/run/started', got: ${replacement.text}`,
+		)
 	})
 
 	// Test 7: filter state persists via view state
@@ -285,7 +291,47 @@ const runTests = async () => {
 		assert.strictEqual(inspector.isPaused(), false, 'resumed should be retrievable')
 	})
 
-	console.log(`\n${failures === 0 ? 'all cue-inspector tests passed' : `${failures} of ${testCount} tests failed`}`)
+	// Test 9: empty panel shows guidance when no cues have arrived
+	assertTest('empty panel returns empty-state guidance item', () => {
+		const store = new CueStore()
+		const inspector = new CueInspector(store)
+		const children = inspector.getChildren()
+
+		assert.strictEqual(children.length, 1, 'should have one empty-state item')
+		const item = inspector.getTreeItem(children[0])
+		assert.ok(
+			item.label.includes('cue') || item.label.includes('sync'),
+			'label should explain what a cue is',
+		)
+		assert.ok(item.tooltip && item.tooltip.length > 0, 'tooltip should explain how to use cues')
+		assert.strictEqual(item.contextValue, 'cue-empty', 'empty state should have distinct contextValue')
+	})
+
+	// Test 10: empty-state disappears when cues arrive
+	assertTest('empty-state disappears when cues arrive', () => {
+		const store = new CueStore()
+		const inspector = new CueInspector(store)
+		let children = inspector.getChildren()
+		assert.strictEqual(children.length, 1, 'starts with empty-state')
+
+		store.add({ time: 1000, id: 1, address: '/run/started', args: '' })
+		children = inspector.getChildren()
+		assert.strictEqual(children.length, 1, 'should have the real cue now')
+		assert.strictEqual(children[0].id, 1, 'should be the actual cue')
+	})
+
+	// Test 11: empty-state disappears when paused (paused = no cues visible)
+	assertTest('empty-state visible when paused and no cues', () => {
+		const store = new CueStore()
+		const inspector = new CueInspector(store)
+		inspector.setPaused(true)
+		const children = inspector.getChildren()
+		assert.strictEqual(children.length, 0, 'paused with no cues shows nothing')
+	})
+
+	console.log(
+		`\n${failures === 0 ? 'all cue-inspector tests passed' : `${failures} of ${testCount} tests failed`}`,
+	)
 	return failures === 0 ? 0 : 1
 }
 
