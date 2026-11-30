@@ -242,8 +242,20 @@ const newMain = () => {
 	const main = new Main()
 	main.spiderServerScanner = () => undefined
 	main.portsInitalized = new Promise((r) => (main.portsInitalizedResolver = r))
+	// A fresh boot inside a test must not reach the machine's real Sonic Pi install (CI has
+	// none: the real launcher path made the fresh boot exit 1 there). The restart's fresh
+	// boot gets a stand-in announced exactly like bootedMain announces one.
+	main.rubyPath = process.execPath
+	main.daemonLauncherPath = 'stand-in-launcher'
+	main.startRubyServer = async () => {
+		const { child, stdoutLines } = await bootedMain(main, { exitOnGraceful: true, token: nextToken() })
+		switchToDaemonPorts(main, stdoutLines)
+		return child
+	}
 	return main
 }
+let tokenSeq = 4300
+const nextToken = () => ++tokenSeq
 
 const killLeftovers = () => {
 	for (const child of spawnedServers) {
