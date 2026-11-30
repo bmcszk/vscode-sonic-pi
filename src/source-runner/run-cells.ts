@@ -38,3 +38,26 @@ export function wholeFileBlocks(text: string): WholeFileBlock[] {
 			paddedCode: '#\n'.repeat(block.line) + block.text,
 		}))
 }
+
+// A spawn that fails to start (missing interpreter, missing launcher) emits 'error' and never
+// writes stdout: without these handlers the boot promise stays pending forever and a start or
+// restart hangs until something kills it (the CI job timeout was the first detector). The
+// failed spawn stays the daemonProcess handle, so the caller's cleanup paths remain valid.
+export const wireBootFailure = (
+	spawned: { on: (event: string, handler: (...args: unknown[]) => void) => unknown },
+	log: (line: string) => void,
+	reject: (error: Error) => void,
+	settled: { value: boolean },
+): void => {
+	spawned.on('error', (error: unknown) => {
+		const message = error instanceof Error ? error.message : String(error)
+		log(`Failed to start the Sonic Pi daemon: ${message}`)
+		settled.value = true
+		reject(new Error(`The Sonic Pi daemon could not start: ${message}`))
+	})
+	spawned.on('exit', (code: unknown, signal: unknown) => {
+		if (settled.value) return
+		settled.value = true
+		reject(new Error(`The Sonic Pi daemon exited during boot (${code}/${signal})`))
+	})
+}
