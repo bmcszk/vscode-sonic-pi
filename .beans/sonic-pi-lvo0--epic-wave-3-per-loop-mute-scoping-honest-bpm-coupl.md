@@ -5,7 +5,7 @@ status: completed
 type: epic
 priority: normal
 created_at: 2026-11-21T15:14:35Z
-updated_at: 2026-11-22T11:42:44Z
+updated_at: 2026-11-30T15:52:53Z
 ---
 
 # Epic: wave 3 - per-loop mute scoping + honest bpm coupling (user retest round 2, 2026-11-21)
@@ -74,3 +74,39 @@ real daemon; integration 43 passing exit 0; tsc/lint/format clean; zero suppress
 
 Residual: the user retest is pending on the fresh install (just install runs next); the
 deaf-window infra class remains tracked by the zombie-adopt lineage.
+
+## Proof of Work (CI reliability, 2026-11-22)
+
+The GHA failures the user reported were NOT flaky tests - two real defects
+masked by a local Sonic Pi install:
+
+1. THE 15-MINUTE HANG: startRubyServer settles only on stdout; a spawn
+   that never starts (missing launcher - CI runners have no
+   /usr/lib/sonic-pi) emits 'error' and nothing else, so the boot promise
+   stayed pending forever and the job timeout cancelled it with the
+   culprit anonymous. Fixed: 'error' + pre-stdout 'exit' now settle the
+   boot promise (wireBootFailure in run-cells.ts, settled flag guards
+   double settlement), startServer drops the serverStarted claim on an
+   aborted boot, boot-failure.test.js pins both shapes red-first
+   (4254562).
+
+2. STRUCTURAL GUARD: the unit battery has a 60s per-suite watchdog that
+   kills and NAMES a hung suite (kill-proven with a deliberate hang
+   probe) - a stall can no longer eat the job anonymously.
+
+3. FLAKES THE GUARD EXPOSED (each fixed immediately):
+   - graceful-exit restart expected an exact state triple that raced the
+     fresh daemon's own /spider/ready (duplicate ready is correctly
+     deduped) - now asserts the invariant (26c4774).
+   - the restart test's fresh boot reached the machine's real install -
+     CI has none; the suite now boots a stand-in like bootedMain does
+     (1bed8e2). No unit test touches the machine's real install anymore.
+
+Verification: CI run 46455163304 on dev4 tip 1bed8e2 = SUCCESS (build +
+test + vsix smoke). Local: unit battery 58 suites green, e2e wire 5/5,
+tsc/lint/format clean, 6+ consecutive green runs on the previously flaky
+suite.
+
+Residual: the integration label self-skips while a real server runs on
+the machine; the e2e wire battery is not yet in CI (it needs ruby on the
+runner) - follow-up candidate.
