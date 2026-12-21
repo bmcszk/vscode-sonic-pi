@@ -41,6 +41,7 @@ const makeServerScript = (opts = {}) => {
 		`const EXIT_AFTER_INIT = ${JSON.stringify(opts.exitAfterInit || null)}`,
 		`const IGNORE_SIGTERM = ${opts.ignoreSigterm ? 'true' : 'false'}`,
 		`const BUNDLER_MISSING = ${opts.bundlerMissing ? 'true' : 'false'}`,
+		`const MALFORMED_FRAME = ${opts.malformedFrame ? 'true' : 'false'}`,
 		`const FS = require('fs')`,
 		'const marker = (name, data) => {',
 		'  const tmp = `${MARKER_DIR}/${name}.tmp`',
@@ -60,6 +61,13 @@ const makeServerScript = (opts = {}) => {
 		'    send({ id: msg.id, result: { capabilities: {} } })',
 		'  } else if (msg.method === "initialized") {',
 		'    marker("initialized", {})',
+		'    if (MALFORMED_FRAME) {',
+		'      const truncated = \'{"id":1,"method":\'',
+		'      process.stdout.write("Content-Length: " + Buffer.byteLength(truncated) + "\\r\\n\\r\\n" + truncated)',
+		'      marker("malformed-sent", {})',
+		'    }',
+		'  } else if (msg.method === "workspace/symbol") {',
+		'    send({ id: msg.id, result: { ok: true } })',
 		'  }',
 		'}',
 		// REAL LSP stdio framing (LSP spec base protocol): Content-Length header + \r\n\r\n + body.
@@ -280,6 +288,47 @@ const tests = {
 		await client.dispose()
 		await waitFor(() => !pidAlive(pid), 'SIGKILL', 3000)
 		assert.ok(fs.existsSync(path.join(markerDir, 'sigterm-ignored.json')), 'SIGTERM was tried first')
+	},
+
+	async 'a malformed/truncated LSP frame does not throw out of the handler (client logs + survives)'() {
+		const { script, markerDir } = makeServerScript({ malformedFrame: true })
+		const workspace = fs.mkdtempSync(path.join(tmpRoot, 'malformed-'))
+		const logged = []
+		const originalError = console.error
+		console.error = (...args) => logged.push(args.join(' '))
+		try {
+			const client = new LspClient({ serverPath: script, workspaceFolderUri: workspace })
+			await client.start()
+			await waitFor(() => readMarker(markerDir, 'malformed-sent'), 'malformed frame sent')
+			const result = await client.request('workspace/symbol', {})
+			assert.deepStrictEqual(result, { ok: true }, 'client survived the malformed frame')
+			assert.strictEqual(
+				logged.filter((line) => /malformed/i.test(line)).length,
+				1,
+				`the malformed frame is logged in one line, got ${JSON.stringify(logged)}`,
+			)
+			assert.strictEqual(client.state, 'ready', 'client stays ready after the malformed frame')
+			await client.dispose()
+		} finally {
+			console.error = originalError
+		}
+	},
+
+	async 'a spawn error triggers the exit cleanup instead of an unhandled event'() {
+		const missing = path.join(tmpRoot, 'vanished-ruby-lsp')
+		const workspace = fs.mkdtempSync(path.join(tmpRoot, 'spawn-error-'))
+		let spawnAttempts = 0
+		const client = new LspClient({
+			serverPath: missing,
+			workspaceFolderUri: workspace,
+			respawnBackoffMs: 1,
+			maxRespawns: 1,
+			onSpawn: () => spawnAttempts++,
+		})
+		await client.start().catch(() => {})
+		await waitFor(() => client.state === 'degraded', 'degraded after spawn errors')
+		assert.strictEqual(spawnAttempts, 2, 'initial spawn + one respawn through exit cleanup')
+		assert.strictEqual(client.serverPid, undefined, 'failed server cleared from state')
 	},
 
 	async 'dispose while starting still kills the spawned server'() {
