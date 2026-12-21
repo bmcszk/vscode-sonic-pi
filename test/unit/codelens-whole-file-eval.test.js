@@ -56,15 +56,11 @@ Module._load = function (request) {
 // Load the modules
 const {
 	SonicPiCodeLensProvider,
-	cellKeyFor,
 	STOP_CELL_COMMAND,
 	MUTE_COMMAND,
 	UNMUTE_COMMAND,
 	getPlayableCellKeys,
 } = require('../../out/codelenses.js')
-const { LiveRuns } = require('../../out/live-runs.js')
-
-const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
 const BLOCK_A = 'live_loop :a do\n  play 60\nend'
 const BLOCK_B = 'live_loop :b do\n  play 62\nend'
@@ -73,50 +69,7 @@ const DOC_TEXT = `${BLOCK_A}\n\n${BLOCK_B}`
 
 const document = (text) => ({ languageId: 'sonic-pi', uri: { scheme: 'file' }, getText: () => text })
 
-const rowsOf = (provider, text) =>
-	provider.provideCodeLenses(document(text)).map((lens) => ({
-		line: lens.range.start.line,
-		title: lens.command.title,
-		command: lens.command.command,
-		arguments: lens.command.arguments,
-	}))
-
-const stopCellRows = (provider, text) =>
-	rowsOf(provider, text).filter((row) => row.command === STOP_CELL_COMMAND)
-
-const muteLensRows = (provider, text) =>
-	rowsOf(provider, text).filter((row) => row.command === MUTE_COMMAND || row.command === UNMUTE_COMMAND)
-
 const tests = {
-	async 'whole-file run maps eval job to all playable blocks and shows Stop cell'() {
-		// Create a LiveRuns instance that mirrors what trackLiveRuns would populate
-		const liveRuns = new LiveRuns()
-		const provider = new SonicPiCodeLensProvider(() => liveRuns)
-
-		const cellKeyA = cellKeyFor(0, BLOCK_A)
-		const cellKeyB = cellKeyFor(4, BLOCK_B)
-
-		// Simulate: trackLiveRuns fires for jobId 1, workspace 'eval'
-		// Our fix in trackLiveRuns maps 'eval' to all playable cell keys
-		liveRuns.runStarted(1, cellKeyA)
-		liveRuns.runStarted(1, cellKeyB)
-
-		provider.lensesChangedByRuns()
-
-		// Both blocks should now show Stop cell
-		const stops = stopCellRows(provider, DOC_TEXT)
-		assert.strictEqual(
-			stops.length,
-			2,
-			'after whole-file eval run mapped to blocks, both playable blocks should show Stop cell lens',
-		)
-
-		// Each stop should carry the same jobId
-		assert.deepStrictEqual(
-			stops.map((s) => s.arguments),
-			[[1], [1]],
-		)
-	},
 	async 'getPlayableCellKeys returns cell keys for playable blocks'() {
 		const cellKeys = getPlayableCellKeys(DOC_TEXT)
 		assert.strictEqual(cellKeys.length, 2)

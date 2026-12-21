@@ -212,6 +212,51 @@ const tests = {
 		assert.strictEqual(stopped, false, 'nothing was playing, so nothing was stopped')
 		assert.deepStrictEqual(sentAddresses(), [], 'a lens mute never degrades to /stop-all-jobs')
 	},
+	async 'a whole-file run the daemon reports as eval maps to its captured block keys'() {
+		oscInstances.length = 0
+		const main = new Main()
+		main.serverStarted = true
+		main.guiUuid = 'test-uuid'
+		main.setupOscReceiver()
+		main.portsInitalizedResolver(fakeOsc())
+
+		// given a whole-file send whose blocks captured their cell keys
+		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
+		await flush()
+		fakeOsc().sent.length = 0
+
+		// when the daemon reports that run under its default 'eval' workspace
+		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, 'eval'] })
+		await flush()
+		const stopped = main.stopCell([cellKeyFor(0, BLOCK_A)])
+		await flush()
+
+		// then the eval job claims the captured keys and the cell stop kills only that job
+		assert.strictEqual(stopped, true, 'the eval job plays block A, so the mute stopped it')
+		assert.deepStrictEqual(sentAddresses(), ['/stop-job'], 'a per-cell stop never degrades to stop-all')
+		assert.deepStrictEqual(fakeOsc().sent[0].args, ['test-uuid', 1])
+		assert.deepStrictEqual(main.pendingRunCells, [], 'the eval claim consumes the captured keys')
+	},
+	async 'an eval job with no captured keys stops nothing'() {
+		oscInstances.length = 0
+		const main = new Main()
+		main.serverStarted = true
+		main.guiUuid = 'test-uuid'
+		main.setupOscReceiver()
+		main.portsInitalizedResolver(fakeOsc())
+
+		// given the daemon names a job under 'eval' before any whole-file send captured keys
+		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, 'eval'] })
+		await flush()
+
+		// when a lens mute names a block cell key
+		const stopped = main.stopCell([cellKeyFor(0, BLOCK_A)])
+		await flush()
+
+		// then nothing matches, so the stop reports false and never degrades to the session stop
+		assert.strictEqual(stopped, false, 'an unmatched cell key stops nothing')
+		assert.deepStrictEqual(sentAddresses(), [], 'a lens mute sends nothing when no job matches')
+	},
 	async 'a mute click for a cell that never ran sends nothing'() {
 		oscInstances.length = 0
 		const main = new Main()
