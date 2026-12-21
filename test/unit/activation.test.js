@@ -52,6 +52,7 @@ const vscodeStub = {
 		onDidOpenTextDocument: () => ({ dispose() {} }),
 		onDidSaveTextDocument: () => ({ dispose() {} }),
 		workspaceFolders: [],
+		textDocuments: [],
 		registerTextDocumentContentProvider: () => ({ dispose() {} }),
 		registerNotebookSerializer: (..._a) => ({ dispose() {} }),
 		// A controller asks for the notebooks of its type as they open, so the kernel is picked

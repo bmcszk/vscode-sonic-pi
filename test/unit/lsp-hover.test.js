@@ -92,6 +92,7 @@ const fakeVscodeModule = {
 			return { dispose: () => {} }
 		},
 		workspaceFolders: [],
+		textDocuments: [],
 	},
 	window: {
 		visibleTextEditors: [],

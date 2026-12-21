@@ -109,6 +109,7 @@ const vscodeStub = {
 		onDidOpenTextDocument: () => ({ dispose() {} }),
 		onDidSaveTextDocument: () => ({ dispose() {} }),
 		workspaceFolders: [],
+		textDocuments: [],
 		onDidCloseTextDocument: () => ({ dispose() {} }),
 		registerTextDocumentContentProvider: () => ({ dispose() {} }),
 		registerNotebookSerializer: () => ({ dispose() {} }),
