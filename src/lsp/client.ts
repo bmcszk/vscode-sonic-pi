@@ -127,6 +127,7 @@ export class LspClient {
 		this.server = server
 		this.serverPid = server.pid
 		server.on('exit', () => this.onServerExit())
+		server.on('error', () => this.onServerExit())
 		server.stdout?.on('data', (chunk) => this.onServerStdout(chunk))
 		server.stderr?.on('data', (chunk) => {
 			this.lastStderr += chunk
@@ -189,7 +190,14 @@ export class LspClient {
 			const body = this.stdoutBuffer.slice(bodyStart, bodyStart + length).toString()
 			this.stdoutBuffer = this.stdoutBuffer.slice(bodyStart + length)
 			if (!body.trim()) continue
-			this.dispatchMessage(JSON.parse(body) as JsonRpcMessage)
+			try {
+				this.dispatchMessage(JSON.parse(body) as JsonRpcMessage)
+			} catch (error) {
+				console.error(
+					`[lsp] ignoring malformed message: ${error instanceof Error ? error.message : String(error)}`,
+				)
+				return
+			}
 		}
 	}
 
