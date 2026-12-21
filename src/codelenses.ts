@@ -149,10 +149,6 @@ export function cellBlocksOf(text: string): SonicPiBlock[] {
 	return blocks.filter((block) => hasPlayableLine(block.text) && !isAssignmentOnly(block.text))
 }
 
-export function getPlayableCellKeys(text: string): string[] {
-	return cellBlocksOf(text).map((block) => cellKeyFor(block.line, block.text))
-}
-
 export function hasPlayableLine(blockText: string): boolean {
 	return blockText.split(/\r?\n/).some((raw) => {
 		const line = raw.trim()

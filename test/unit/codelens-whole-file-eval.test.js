@@ -59,7 +59,8 @@ const {
 	STOP_CELL_COMMAND,
 	MUTE_COMMAND,
 	UNMUTE_COMMAND,
-	getPlayableCellKeys,
+	cellBlocksOf,
+	cellKeyFor,
 } = require('../../out/codelenses.js')
 
 const BLOCK_A = 'live_loop :a do\n  play 60\nend'
@@ -70,8 +71,8 @@ const DOC_TEXT = `${BLOCK_A}\n\n${BLOCK_B}`
 const document = (text) => ({ languageId: 'sonic-pi', uri: { scheme: 'file' }, getText: () => text })
 
 const tests = {
-	async 'getPlayableCellKeys returns cell keys for playable blocks'() {
-		const cellKeys = getPlayableCellKeys(DOC_TEXT)
+	async 'playable blocks map to cell keys'() {
+		const cellKeys = cellBlocksOf(DOC_TEXT).map((block) => cellKeyFor(block.line, block.text))
 		assert.strictEqual(cellKeys.length, 2)
 		assert.ok(cellKeys[0].includes('live_loop :a'))
 		assert.ok(cellKeys[1].includes('live_loop :b'))

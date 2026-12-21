@@ -241,7 +241,8 @@ const tests = {
 		const registry = new MuteRegistry()
 		for (let i = 0; i < 64; i++) registry.mute(['cell-' + i], 'code ' + i)
 		registry.mute(['cell-late'], 'late code')
-		assert.strictEqual(registry.size(), 64, 'cap holds at 64 entries')
+		assert.strictEqual(registry.isMuted('cell-0'), false, 'cap holds at 64 entries: oldest dropped')
+		assert.strictEqual(registry.isMuted('cell-1'), true, 'the next oldest survives the cap')
 		assert.strictEqual(registry.unmute(['cell-0']), undefined, 'the oldest entry was dropped')
 		assert.ok(registry.unmute(['cell-late']), 'the newest entry survived')
 	},

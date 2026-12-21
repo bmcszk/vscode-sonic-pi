@@ -31,20 +31,12 @@ export class LiveRuns implements LiveRunCells {
 		return this.runs.get(jobId)
 	}
 
-	hasCellKey(cellKey: string): boolean {
-		return [...this.runs.values()].some((cellKeys) => cellKeys.includes(cellKey))
-	}
-
 	keys(): IterableIterator<number> {
 		return this.runs.keys()
 	}
 
 	clear(): void {
 		this.runs.clear()
-	}
-
-	size(): number {
-		return this.runs.size
 	}
 
 	// Map insertion order is the run order; evict from the front once past the cap.
