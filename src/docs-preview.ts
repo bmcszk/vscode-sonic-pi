@@ -5,7 +5,7 @@ export type PreviewEntry = { name: string; kind: string }
 
 const PREVIEW_NOTE = 'play :c4, release: 2'
 
-const BARE_SYMBOL = /^[a-z_][a-z0-9_]*$/i
+const BARE_SYMBOL = /^[a-z_][a-z0-9_]*$/
 
 export function buildPreviewCode(entry: PreviewEntry): string | undefined {
 	if (!BARE_SYMBOL.test(entry.name)) {
