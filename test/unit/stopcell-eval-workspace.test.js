@@ -100,6 +100,7 @@ const BLOCK_B = 'live_loop :b do\n  play 62\nend'
 
 const tests = {
 	async 'stopCell with per-block workspace (cellKey) sends stop-job not stop-all-jobs'() {
+		// given a runner wired to a fake osc and a per-block run carrying its cell key
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -108,19 +109,17 @@ const tests = {
 		main.portsInitalizedResolver(fakeOsc())
 
 		const cellKeyA = cellKeyFor(0, BLOCK_A)
-
-		// A per-block run names its cell key on the wire, so its job carries that key.
 		fakeOsc().fire('/run/started', {
 			address: '/run/started',
 			args: [1, cellKeyA],
 		})
 
+		// when the cell mute stops that block's cell key
 		main.stopCell([cellKeyA])
 		await flush()
 
+		// then /stop-job names job 1 and never /stop-all-jobs
 		const addresses = sentAddresses()
-
-		// Should send /stop-job for job 1, NOT /stop-all-jobs
 		assert.ok(
 			addresses.includes('/stop-job'),
 			'stopCell for mapped cell must send /stop-job, got: ' + addresses.join(','),
@@ -133,6 +132,7 @@ const tests = {
 		assert.deepStrictEqual(stopJob.args, ['test-uuid', 1])
 	},
 	async 'whole-file run splits into per-block runs; mute on block A stops only that job'() {
+		// given a file Run - the whole buffer with two blocks
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -140,7 +140,6 @@ const tests = {
 		main.setupOscReceiver()
 		main.portsInitalizedResolver(fakeOsc())
 
-		// given a file Run - the whole buffer with two blocks
 		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
 		await flush()
 
@@ -151,12 +150,12 @@ const tests = {
 		assert.ok(runCodes[1].args[2]?.includes('live_loop :b'), 'second run has block B cell key')
 		fakeOsc().sent.length = 0
 
-		// when the daemon names those runs under their cell key workspaces
+		// given the daemon named those runs under their cell key workspaces
 		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, cellKeyFor(0, BLOCK_A)] })
 		fakeOsc().fire('/run/started', { address: '/run/started', args: [2, cellKeyFor(4, BLOCK_B)] })
 		await flush()
 
-		// and the lens mute of block A names block A's key
+		// when the lens mute of block A names block A's key
 		const stopped = main.stopCell([cellKeyFor(0, BLOCK_A)])
 		await flush()
 
@@ -166,6 +165,8 @@ const tests = {
 		assert.strictEqual(stopped, true, 'block A plays a live job, so the mute stopped it')
 	},
 	async 'a previous run going quiet between the send and its start keeps the captured keys'() {
+		// given a whole-file send whose own session stop ends the previous run, and the daemon's
+		// quiet push lands before the new run's start
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -173,24 +174,25 @@ const tests = {
 		main.setupOscReceiver()
 		main.portsInitalizedResolver(fakeOsc())
 
-		// given a whole-file send whose own session stop ends the previous run, and the daemon's
-		// quiet push lands before the new run's start
 		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
 		await flush()
 		fakeOsc().fire('/runs/all-completed', { address: '/runs/all-completed', args: [] })
 		fakeOsc().sent.length = 0
 
-		// when the new run's blocks are then named
+		// given the new run's blocks are then named
 		fakeOsc().fire('/run/started', { address: '/run/started', args: [2, cellKeyFor(0, BLOCK_A)] })
 		fakeOsc().fire('/run/started', { address: '/run/started', args: [3, cellKeyFor(4, BLOCK_B)] })
 		await flush()
 
-		// then its blocks still map to it, so the mute stops that job and not the session
+		// when the mute names block B's cell key
 		main.stopCell([cellKeyFor(4, BLOCK_B)])
 		await flush()
+
+		// then its blocks still map to it, so the mute stops that job and not the session
 		assert.deepStrictEqual(sentAddresses(), ['/stop-job'], 'the quiet push must not drop the keys')
 	},
 	async 'a mute click for a cell whose run already finished sends nothing'() {
+		// given a job that started and already ended
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -204,11 +206,12 @@ const tests = {
 		await flush()
 		fakeOsc().sent.length = 0
 
+		// when the mute click names that cell
 		const stopped = main.stopCell([cellKeyA])
 		await flush()
 
-		// A dead job cannot be stop-jobbed again, and a lens mute must never reach the session
-		// stop instead: the other cells keep playing and the caller says why nothing stopped.
+		// then nothing is sent: a dead job cannot be stop-jobbed again, and a lens mute must
+		// never reach the session stop instead
 		assert.strictEqual(stopped, false, 'nothing was playing, so nothing was stopped')
 		assert.deepStrictEqual(sentAddresses(), [], 'a lens mute never degrades to /stop-all-jobs')
 	},
@@ -258,6 +261,7 @@ const tests = {
 		assert.deepStrictEqual(sentAddresses(), [], 'a lens mute sends nothing when no job matches')
 	},
 	async 'a mute click for a cell that never ran sends nothing'() {
+		// given a runner wired to a fake osc and a cell key that never ran
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -265,9 +269,11 @@ const tests = {
 		main.setupOscReceiver()
 		main.portsInitalizedResolver(fakeOsc())
 
+		// when the mute click names that unknown cell
 		const stopped = main.stopCell(['file://99:nonexistent'])
 		await flush()
 
+		// then it reports nothing stopped and sends nothing
 		assert.strictEqual(stopped, false, 'an unknown cell stops nothing')
 		assert.deepStrictEqual(sentAddresses(), [], 'only the file-level Stop stops the whole session')
 	},
