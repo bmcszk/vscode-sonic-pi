@@ -1,12 +1,12 @@
 ---
 # sonic-pi-pv38
 title: 'Bug P0: whole-file per-block split drops settings lines - use_bpm 90 plays at 60'
-status: draft
+status: completed
 type: bug
 priority: critical
 created_at: 2026-12-21T13:06:02Z
-updated_at: 2026-12-21T13:06:02Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T14:23:02Z
+parent: sonic-pi-hzc0
 ---
 
 # Bug (P0): whole-file per-block split drops settings lines - use_bpm 90 plays at 60
@@ -39,3 +39,11 @@ line numbers file-absolute.
 ## Skills for coder
 - /home/blaze/.agents/skills/coding-rules/SKILL.md - general coding rules
 - /home/blaze/.agents/skills/typescript/SKILL.md - TS feel
+
+## Proof of Work
+
+- RED (worker, 2026-12-21T13:50:55Z, before source changes): per-block-split "a whole-file run with leading settings carries them in the first block payload" and "a settings-only file with no playable block sends its settings exactly once" both failed (2 of 10 tests).
+- GREEN (parent re-run on merged dev4 tip d5144ec): npm test green (lint 0 issues, prettier clean, build OK, unit battery 59 suites, vsix smoke); integration 43 passing; e2e wire battery 5/5 on the real daemon; npx tsc clean; budgets main.ts 1000, extension.ts 998; zero suppressions.
+- Real-daemon PoW probe (parent, throwaway script): whole-file run of "use_bpm 90" + a silent live_loop (cue :tick, sleep 4) via scriptRunEnsuresServer; measured /incoming/osc cycle gaps 2.67s x5 (mean 2.67s = exactly 4 beats at 90bpm; the bug's 60bpm default would read 4.00s). The tempo line demonstrably retunes the live daemon.
+- Fix review (parent): leading settings/comment/blank region rides the first block payload with non-settings lines as '#' pads so every block line stays file-absolute; settings-only files send one settings run; main.ts sends split payloads with offset 0 (the padding bean's identical hunk).
+- Residual: settings-only-file behavior is unit-pinned only (no separate daemon probe).

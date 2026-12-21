@@ -1,12 +1,12 @@
 ---
 # sonic-pi-6irz
 title: 'Bug P1: double line-padding on whole-file per-block runs shifts every flash/error line'
-status: draft
+status: completed
 type: bug
 priority: high
 created_at: 2026-12-21T13:14:36Z
-updated_at: 2026-12-21T13:14:36Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T14:23:02Z
+parent: sonic-pi-hzc0
 ---
 
 # Bug (P1): double line-padding on whole-file per-block runs shifts every flash/error line
@@ -38,3 +38,10 @@ block.line comment lines.
 ## Skills for coder
 - /home/blaze/.agents/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/typescript/SKILL.md
+
+## Proof of Work
+
+- RED (worker): "the second block wire code starts with exactly its editor line count of pad lines" failed with 10 pad lines (double), 5 after the fix.
+- GREEN (parent re-run on merged dev4 tip d5144ec): npm test green (59 suites incl. the pad-count pin), integration 43 passing, e2e wire battery 5/5 on the real daemon, tsc/lint/format clean, budgets main.ts 1000 + extension.ts 998, zero suppressions.
+- Fix review (parent): both independent workers produced a byte-identical main.ts hunk (offset 0); extension.ts runFileCode offset also dropped; the wire mute-per-loop scenario (block A stops, block B keeps playing) passed post-merge, proving per-block line mapping stayed intact.
+- Residual: flash line positions are pinned by the pad-count unit test; no separate daemon flash-position probe.

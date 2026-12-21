@@ -1,11 +1,15 @@
 ---
 # sonic-pi-4tgt
 title: 'Task P2: test-suite reliability batch (10 audit findings: gate feedback, eval-branch pins, FakeOsc dedupe, real-spawn boot tests)'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T13:06:46Z
-updated_at: 2026-12-21T13:06:46Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T14:14:53Z
+parent: sonic-pi-hzc0
+blocked_by:
+    - sonic-pi-pv38
+    - sonic-pi-6irz
 ---
 
 # Task (P2): test-suite reliability batch - close the pass-while-broken gaps the audit found
@@ -42,3 +46,5 @@ parent: sonic-pi-lvo0
 ## Acceptance criteria
 - [ ] Each numbered item lands as its own red-first commit or small batch, gates green per batch
 - [ ] npm test + integration + e2e wire battery green; budgets; zero suppressions
+
+Wave note: the mixer.test.js FAIL-but-exit-0 lie discovered during wave-A gates is its own bean (Bug P1: mixer.test.js asserts the pre-wave-2 drive wire shape and exits 0 while printing FAIL); item 3 of this batch should reuse its derived-amount assertion fix for parseDriveInput coverage.

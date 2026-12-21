@@ -1,12 +1,12 @@
 ---
 # sonic-pi-s45n
 title: 'Bug P1: LSP didOpen covers only visible editors - background tabs get null hover'
-status: draft
+status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T13:06:17Z
-updated_at: 2026-12-21T13:06:17Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T14:23:09Z
+parent: sonic-pi-hzc0
 ---
 
 # Bug (P1): LSP didOpen covers only visible editors - background tabs get null hover/definition

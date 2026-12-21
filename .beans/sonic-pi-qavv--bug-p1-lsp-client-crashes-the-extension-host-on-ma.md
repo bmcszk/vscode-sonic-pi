@@ -1,12 +1,12 @@
 ---
 # sonic-pi-qavv
 title: 'Bug P1: LSP client crashes the extension host on malformed frames and spawn errors'
-status: draft
+status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T13:06:30Z
-updated_at: 2026-12-21T13:06:30Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T14:23:09Z
+parent: sonic-pi-hzc0
 ---
 
 # Bug (P1): LSP client crashes the extension host on malformed frames and spawn errors

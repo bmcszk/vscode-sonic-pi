@@ -1,11 +1,14 @@
 ---
 # sonic-pi-84kg
 title: 'Task P2: UI correctness batch (13 audit findings: notebook stop scope, badge races, stale tempo, silent no-ops)'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T13:07:05Z
-updated_at: 2026-12-21T13:07:05Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T13:50:23Z
+parent: sonic-pi-hzc0
+blocked_by:
+    - sonic-pi-s45n
 ---
 
 # Task (P2): UI correctness batch - the audit's remaining user-visible gaps
@@ -49,3 +52,7 @@ parent: sonic-pi-lvo0
 ## Acceptance criteria
 - [ ] Each numbered fix lands with its red-first unit test; gates green per batch
 - [ ] npm test + integration + e2e wire battery green; budgets; zero suppressions
+
+## Wave note
+
+Item 13 (boot sweep for already-open documents) is owned by the didOpen bean and lands with that fix; this batch skips item 13 (verify it exists instead).

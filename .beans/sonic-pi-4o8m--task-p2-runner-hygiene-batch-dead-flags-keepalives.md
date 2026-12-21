@@ -1,11 +1,14 @@
 ---
 # sonic-pi-4o8m
 title: 'Task P2: runner hygiene batch (dead flags, keepalive/socket teardown, duplicate handler, output-pane steal)'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T13:14:48Z
-updated_at: 2026-12-21T13:14:48Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T13:50:23Z
+parent: sonic-pi-hzc0
+blocked_by:
+    - sonic-pi-6irz
 ---
 
 # Task (P2): runner hygiene batch - the src-runner audit's P2 findings

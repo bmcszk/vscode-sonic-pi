@@ -1,12 +1,12 @@
 ---
 # sonic-pi-0o2n
 title: 'Bug P1: CueBenchSender leaks a bound UDP socket per server start/restart'
-status: draft
+status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T13:06:30Z
-updated_at: 2026-12-21T13:06:30Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T14:23:09Z
+parent: sonic-pi-hzc0
 ---
 
 # Bug (P1): CueBenchSender leaks a bound UDP socket per server start/restart

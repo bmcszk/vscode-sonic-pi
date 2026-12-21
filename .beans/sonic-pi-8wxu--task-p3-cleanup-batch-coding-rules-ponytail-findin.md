@@ -1,11 +1,17 @@
 ---
 # sonic-pi-8wxu
 title: 'Task P3: cleanup batch - coding-rules + ponytail findings (narration, dead exports, duplicate registries)'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T13:07:05Z
-updated_at: 2026-12-21T13:07:05Z
-parent: sonic-pi-lvo0
+updated_at: 2026-12-21T13:50:23Z
+parent: sonic-pi-hzc0
+blocked_by:
+    - sonic-pi-j17f
+    - sonic-pi-84kg
+    - sonic-pi-4tgt
+    - sonic-pi-4o8m
 ---
 
 # Task (P3): cleanup batch - coding-rules + ponytail findings (no behavior change)
