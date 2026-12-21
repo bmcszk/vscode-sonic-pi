@@ -9,8 +9,6 @@ export type CueTreeElement = Cue | typeof EMPTY_STATE
 
 export class CueInspector implements vscode.TreeDataProvider<CueTreeElement> {
 	private store: CueStore
-	private filterText: string | undefined
-	private paused = false
 
 	constructor(store: CueStore) {
 		this.store = store
@@ -37,32 +35,29 @@ export class CueInspector implements vscode.TreeDataProvider<CueTreeElement> {
 	}
 
 	getChildren(): CueTreeElement[] {
-		if (this.paused) {
-			return []
-		}
+		if (this.store.isPaused()) return []
 		const cues = this.store.list()
-		if (this.filterText) {
-			const needle = this.filterText.toLowerCase()
-			const filtered = cues.filter((c) => c.address.toLowerCase().includes(needle))
-			return filtered.length > 0 ? filtered : [EMPTY_STATE]
-		}
 		return cues.length > 0 ? cues : [EMPTY_STATE]
 	}
 
 	setFilter(filter: string | undefined): void {
-		this.filterText = filter
+		this.store.setFilter(filter)
 	}
 
 	getFilter(): string | undefined {
-		return this.filterText
+		return this.store.getFilter()
 	}
 
 	setPaused(paused: boolean): void {
-		this.paused = paused
+		if (paused) {
+			this.store.pause()
+		} else {
+			this.store.resume()
+		}
 	}
 
 	isPaused(): boolean {
-		return this.paused
+		return this.store.isPaused()
 	}
 
 	clear(): void {
