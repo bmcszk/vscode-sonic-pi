@@ -8,15 +8,31 @@ const Module = require('module')
 const { EventEmitter } = require('events')
 
 const registeredCommands = []
+const handlers = {}
 const subscriptions = []
+const infoMessages = []
+let outputChannelShows = 0
 
 const vscodeStub = {
 	EventEmitter: class {
 		constructor() {
-			this.event = (_listener) => ({ dispose() {} })
+			this.listeners = []
+			this.event = (listener) => {
+				this.listeners.push(listener)
+				return {
+					dispose: () => {
+						const index = this.listeners.indexOf(listener)
+						if (index >= 0) this.listeners.splice(index, 1)
+					},
+				}
+			}
 		}
-		fire() {}
-		dispose() {}
+		fire(value) {
+			for (const listener of [...this.listeners]) listener(value)
+		}
+		dispose() {
+			this.listeners.length = 0
+		}
 	},
 	Range: class {},
 	Selection: class {},
@@ -30,16 +46,19 @@ const vscodeStub = {
 		createOutputChannel: () => ({
 			append() {},
 			appendLine() {},
-			show() {},
+			show() {
+				outputChannelShows++
+			},
 			dispose() {},
 		}),
 		createTextEditorDecorationType: () => ({}),
-		createStatusBarItem: () => ({
-			show() {},
-			dispose() {},
-		}),
+		createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+		createTreeView: (viewId, options) => ({ dispose() {} }),
 		showErrorMessage: async () => undefined,
-		showInformationMessage: async () => undefined,
+		showInformationMessage: async (message) => {
+			infoMessages.push(message)
+			return undefined
+		},
 		onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
 		tabGroups: { onDidChangeTabs: () => ({ dispose() {} }), all: [] },
 		showTextDocument: async () => ({}),
@@ -50,6 +69,10 @@ const vscodeStub = {
 		onDidChangeConfiguration: () => ({ dispose() {} }),
 		onDidChangeTextDocument: () => ({ dispose() {} }),
 		onDidCloseTextDocument: () => ({ dispose() {} }),
+		onDidOpenTextDocument: () => ({ dispose() {} }),
+		onDidSaveTextDocument: () => ({ dispose() {} }),
+		workspaceFolders: [],
+		textDocuments: [],
 		registerTextDocumentContentProvider: () => ({ dispose() {} }),
 		registerNotebookSerializer: (..._a) => ({ dispose() {} }),
 		// A controller asks for the notebooks of its type as they open, so the kernel is picked
@@ -60,6 +83,7 @@ const vscodeStub = {
 	commands: {
 		registerCommand: (id, _fn) => {
 			registeredCommands.push(id)
+			handlers[id] = _fn
 			return { dispose() {} }
 		},
 		registerTextEditorCommand: (id, _fn) => {
@@ -72,6 +96,14 @@ const vscodeStub = {
 		registerCodeLensProvider: () => ({ dispose() {} }),
 		registerCompletionItemProvider: () => ({ dispose() {} }),
 		registerHoverProvider: () => ({ dispose() {} }),
+		registerDefinitionProvider: () => ({ dispose() {} }),
+		// Ruby LSP diagnostics controller creates one named collection at activate time.
+		createDiagnosticCollection: () => ({
+			set() {},
+			delete() {},
+			clear() {},
+			dispose() {},
+		}),
 	},
 	notebooks: {
 		registerNotebookSerializer: () => ({ dispose() {} }),
@@ -103,14 +135,19 @@ const tests = {
 		assert.deepStrictEqual(missing, [], 'every contributed command must appear in activationEvents')
 	},
 
-
 	async 'extension activates without throwing and registers core commands'() {
 		const extension = require('../../out/extension.js')
+		outputChannelShows = 0
 		await extension.activate({
 			subscriptions,
 			extensionUri: { fsPath: '/tmp' },
 			asAbsolutePath: (rel) => '/tmp/' + rel,
 		})
+		assert.strictEqual(
+			outputChannelShows,
+			0,
+			'activation must not pop the Output pane before a server exists',
+		)
 		for (const id of [
 			'vscode-sonic-pi.run',
 			'vscode-sonic-pi.stop',
@@ -124,6 +161,119 @@ const tests = {
 			)
 		}
 		assert.ok(subscriptions.length > 0, 'activate should push disposables')
+	},
+
+	async 'setLinkBpm with no server is a silent no-op (no input box)'() {
+		const extension = require('../../out/extension.js')
+		let inputBoxes = 0
+		const originalInputBox = vscodeStub.window.showInputBox
+		vscodeStub.window.showInputBox = async () => {
+			inputBoxes++
+			return undefined
+		}
+		const handler = handlers['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+		await handler()
+		assert.strictEqual(inputBoxes, 0, 'cold window must not open a modal')
+		vscodeStub.window.showInputBox = originalInputBox
+	},
+
+	async 'cue-port commands exist and cold dispatch is a silent no-op'() {
+		for (const id of [
+			'vscode-sonic-pi.cues._portStop',
+			'vscode-sonic-pi.cues._portStart',
+			'vscode-sonic-pi.cues._portExternal',
+			'vscode-sonic-pi.cues._portInternal',
+		]) {
+			assert.ok(handlers[id], `${id} should be registered`)
+			// No server in this stub: the handler must return without reaching the runner
+			// (which activate() never pointed at a live Main in this activation).
+			await handlers[id]()
+		}
+	},
+
+	async 'setLinkBpm prompt prefills the tempo on screen and stays empty when none reported'() {
+		// given a running server and the command handler
+		const runner = require('../../out/source-runner/extension.js')
+		const main = runner.getMainForTest()
+		const handler = handlers['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+		main.serverStarted = true
+		let inputValue
+		const originalInputBox = vscodeStub.window.showInputBox
+		vscodeStub.window.showInputBox = async (options) => {
+			inputValue = options.value
+			return undefined
+		}
+		try {
+			// when the session reported no tempo / then the prompt is genuinely empty
+			await handler()
+			assert.strictEqual(inputValue, '', 'no reported tempo leaves the prompt empty')
+			// when Link reported a tempo / then the prompt opens at it
+			main.onLinkBpm.fire(124)
+			await handler()
+			assert.strictEqual(inputValue, '124', 'the tempo on screen prefills the prompt')
+		} finally {
+			vscodeStub.window.showInputBox = originalInputBox
+			main.serverStarted = false
+			main.onServerState.fire('stopped')
+		}
+	},
+
+	async 'setLinkBpm with a live numeric session tempo explains the gate without prompting or sending'() {
+		// given a running server whose last run reported a numeric use_bpm tempo
+		const runner = require('../../out/source-runner/extension.js')
+		const main = runner.getMainForTest()
+		const sent = []
+		main.portsInitalizedResolver({ send: (message) => sent.push(message), dispose() {} })
+		main.serverStarted = true
+		main.onSessionBpm.fire(120)
+		let inputBoxes = 0
+		const originalInputBox = vscodeStub.window.showInputBox
+		vscodeStub.window.showInputBox = async () => {
+			inputBoxes++
+			return '124'
+		}
+		infoMessages.length = 0
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+
+		try {
+			// when the user dispatches the statusbar item's command
+			await handler()
+			await new Promise((resolve) => setImmediate(resolve))
+		} finally {
+			vscodeStub.window.showInputBox = originalInputBox
+			main.onAllRunsCompleted.fire()
+			main.serverStarted = false
+		}
+
+		// then the user sees why the click does nothing, no prompt opens, and nothing is sent
+		assert.strictEqual(inputBoxes, 0, 'the gate must not open the bpm input box')
+		assert.strictEqual(infoMessages.length, 1, 'the gate shows one explanation message')
+		assert.match(infoMessages[0], /use_bpm 120/, 'the message names the live session tempo')
+		assert.match(infoMessages[0], /Link mode/, 'the message says Link tempo needs Link-mode code')
+		assert.deepStrictEqual(sent, [], 'the gate sends no /run-code')
+	},
+
+	async 'the master volume command is gone - the mixer popover owns volume now'() {
+		// bean sonic-pi-kvbl: one volume surface. The command and its activation event must
+		// be removed together, or the activation gate rejects a declared-but-unregistered id.
+		assert.strictEqual(
+			handlers['vscode-sonic-pi.masterVolume'],
+			undefined,
+			'the separate master volume command is not registered',
+		)
+		const manifest = require('../../package.json')
+		assert.ok(
+			!manifest.activationEvents.includes('onCommand:vscode-sonic-pi.masterVolume'),
+			'and its activation event is removed with it',
+		)
+		assert.ok(
+			manifest.activationEvents.includes('onCommand:vscode-sonic-pi.mixer'),
+			'the mixer popover command still activates the extension',
+		)
+		assert.ok(handlers['vscode-sonic-pi.mixer'], 'and is still registered')
 	},
 }
 

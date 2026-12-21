@@ -42,6 +42,24 @@ const tests = {
 			receiver.close()
 		}
 	},
+
+	async 'dispose closes the sender socket so it does not stay bound'() {
+		const activeUdpSockets = () =>
+			process
+				._getActiveHandles()
+				.filter((handle) => handle.constructor.name === 'Socket' && handle.type === 'udp4')
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		const before = activeUdpSockets().length
+		const sender = new OscSender(9)
+		await new Promise((resolve) => setTimeout(resolve, 20))
+		assert.strictEqual(activeUdpSockets().length, before + 1, 'precondition: the sender socket is open')
+
+		sender.dispose()
+		await new Promise((resolve) => setTimeout(resolve, 20))
+
+		assert.strictEqual(activeUdpSockets().length, before, 'dispose closes the dgram socket')
+		sender.dispose()
+	},
 }
 
 async function runAll() {

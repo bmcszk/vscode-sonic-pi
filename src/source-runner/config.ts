@@ -45,6 +45,9 @@ export class Config {
 	public autoMidiStart(): boolean {
 		return this.getConfiguration(this.section).autoMidiStart === true
 	}
+	public runOnSave(): boolean {
+		return this.getConfiguration(this.section).runOnSave === true
+	}
 	public launchSonicPiServerAutomatically(): string {
 		return this.getConfiguration(this.section).launchSonicPiServerAutomatically
 	}
@@ -82,5 +85,10 @@ export class Config {
 	// ruby interpreter's config
 	public commandPath(): string {
 		return this.getConfiguration(this.rubySection).commandPath
+	}
+
+	public oscCuesPortOverride(): number {
+		const value = this.getConfiguration(this.section).oscCuesPort
+		return typeof value === 'number' && Number.isInteger(value) ? value : 0
 	}
 }
