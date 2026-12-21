@@ -34,9 +34,13 @@ Module._load = function (request) {
 }
 
 const { PlayingLineHighlighter } = require('../../out/playing-lines.js')
+const { notebookFlashMap } = require('../../out/cell-flash-map.js')
+const { flashTargetFor } = require('../../out/source-runner/extension.js')
 
 const FLASH_TTL_MS = 250
 const FILE = 'file:///cloud_beat.pi'
+const CELL_A = 'vscode-notebook-cell:/book.pibook#W0sZmlsZQ%3D%3D'
+const CELL_B = 'vscode-notebook-cell:/book.pibook#W1sZmlsZQ%3D%3D'
 
 const CONFIG = {
 	flashBackgroundColor: () => 'rgba(255,20,147,1.0)',
@@ -138,6 +142,55 @@ const tests = {
 		instance.flash('eval', 1.5)
 
 		assert.deepStrictEqual(editor.calls, [])
+	},
+
+	'a /flash with the joined cell-URI workspace paints the owning cell editor'() {
+		const timers = fakeTimers()
+		const cellEditor = fakeEditor(CELL_B)
+		const instance = new PlayingLineHighlighter({
+			config: CONFIG,
+			editor: () => cellEditor,
+			flashTarget: flashTargetFor,
+			now: timers.now,
+			schedule: timers.schedule,
+			cancel: timers.cancel,
+		})
+		try {
+			notebookFlashMap.recordScript([
+				{ cellKey: CELL_A, content: 'play 60\nsleep 1' },
+				{ cellKey: CELL_B, content: 'sample :bd_haus' },
+			])
+			vscodeStub.window.activeTextEditor = cellEditor
+
+			// when the daemon echoes the joined cell URIs the notebook run sent as its workspace
+			instance.flash(`${CELL_A}|${CELL_B}`, 3)
+
+			// then the owning cell editor lights the local line of that cell
+			assert.deepStrictEqual(cellEditor.lastRanges(), [new FakeRange(0, 0, 0, 1000)])
+		} finally {
+			instance.dispose()
+			notebookFlashMap.clear()
+			vscodeStub.window.activeTextEditor = undefined
+		}
+	},
+
+	'a tracked notebook run resolves its target against the active cell editor, not a file dock'() {
+		const cellEditor = fakeEditor(CELL_B)
+		try {
+			notebookFlashMap.recordScript([
+				{ cellKey: CELL_A, content: 'play 60\nsleep 1' },
+				{ cellKey: CELL_B, content: 'sample :bd_haus' },
+			])
+			vscodeStub.window.activeTextEditor = cellEditor
+
+			assert.deepStrictEqual(flashTargetFor(`${CELL_A}|${CELL_B}`, 3), {
+				kind: 'in-cell',
+				line: 1,
+			})
+		} finally {
+			notebookFlashMap.clear()
+			vscodeStub.window.activeTextEditor = undefined
+		}
 	},
 
 	'the setting can turn the highlight off'() {

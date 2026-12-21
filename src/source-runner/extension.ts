@@ -129,10 +129,12 @@ const frontSonicPiDocument = (): string | undefined => {
 // there even after the focus moved to a panel or another tab.
 const flashDocks = new FlashDocks(frontSonicPiDocument)
 
-// The flash target of a run: a notebook run's joined-script line resolves to its cell, a file run
-// reports file-absolute lines of the document its dock names.
-const flashTargetFor = (workspace: string, line: number): FlashPaint => {
-	const document = flashDocks.documentOf(workspace)
+// The flash target of a run: a tracked notebook run compares the flashed line with the active cell
+// editor, while a file run paints file-absolute lines of the document its dock names.
+export const flashTargetFor = (workspace: string, line: number): FlashPaint => {
+	const document = notebookFlashMap.isTracking()
+		? vscode.window.activeTextEditor?.document.uri.toString()
+		: flashDocks.documentOf(workspace)
 	const paint = flashPaintFor(notebookFlashMap, workspace, document, line)
 	if (paint.kind === 'none' && !notebookFlashMap.isTracking()) return { kind: 'file', line }
 	return paint

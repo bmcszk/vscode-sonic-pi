@@ -4,6 +4,7 @@
 export const FLASH_TTL_MS = 250
 
 const OUR_RUN_WORKSPACE = 'eval'
+const CELL_KEY_SEPARATOR = '|'
 
 export interface ExecutedCell {
 	cellKey: string
@@ -53,6 +54,14 @@ export class CellFlashMap {
 
 	isTracking() {
 		return this.spans.length > 0
+	}
+
+	// A notebook run sends the cells it plays joined as the workspace, so a workspace whose every
+	// part is a cell of the recorded script belongs to this run.
+	isRunWorkspace(workspace: string): boolean {
+		if (workspace === OUR_RUN_WORKSPACE) return true
+		const keys = new Set(this.spans.map((span) => span.cellKey))
+		return workspace.split(CELL_KEY_SEPARATOR).every((key) => keys.has(key))
 	}
 
 	// Spans are ordered and disjoint, so the owning cell is a binary search away.
@@ -127,7 +136,7 @@ export const flashPaintFor = (
 	activeDocumentUri: string | undefined,
 	line: number,
 ): FlashPaint => {
-	if (workspace !== OUR_RUN_WORKSPACE) return { kind: 'none' }
+	if (!flashes.isRunWorkspace(workspace)) return { kind: 'none' }
 	if (!flashes.isTracking()) return { kind: 'file', line }
 	const resolved = flashes.resolve(line)
 	if (!resolved || resolved.cellKey !== activeDocumentUri) return { kind: 'none' }
@@ -140,6 +149,6 @@ export const flashedCellKey = (
 	workspace: string,
 	line: number,
 ): string | undefined => {
-	if (workspace !== OUR_RUN_WORKSPACE) return undefined
+	if (!flashes.isRunWorkspace(workspace)) return undefined
 	return flashes.resolve(line)?.cellKey
 }

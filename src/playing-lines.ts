@@ -6,7 +6,8 @@ const FLASH_TTL_MS = 250
 // run it belongs to, the line is the run's and stays lit until the run ends: a burst of blocks
 // would otherwise fade between pushes, leaving half the file lit.
 const DECORATION_END_CHARACTER = 1000
-// The one workspace a GUI run reports under: the runner sends every script under it.
+// A file run reports under the daemon default workspace; a notebook run reports the joined cell
+// keys it sent.
 const OUR_RUN_WORKSPACE = 'eval'
 
 export interface PlayingLineSettings {
@@ -79,9 +80,11 @@ export class PlayingLineHighlighter {
 	// claims falls back to the 250 ms blip in the focused editor: the mark needs a run, the blip
 	// does not, so a highlight never disappears for lack of a dock.
 	flash(workspace: string, line: number): void {
-		if (!this.isPaintable(workspace, line)) return
+		if (!Number.isInteger(line) || line < 1) return
+		if (!this.config.showPlayingLineHighlight()) return
 		const target = this.flashTarget(workspace, line)
 		if (target.kind === 'none') return
+		if (!this.isPaintable(workspace, target)) return
 		const editor = this.editor()
 		if (!editor) return
 		const document = this.runDocument.document
@@ -148,10 +151,9 @@ export class PlayingLineHighlighter {
 		this.decorationType.dispose()
 	}
 
-	private isPaintable(workspace: string, line: number): boolean {
-		const ourRun = workspace === OUR_RUN_WORKSPACE
-		const positive = Number.isInteger(line) && line >= 1
-		return ourRun && positive && this.config.showPlayingLineHighlight()
+	// A notebook run's joined cell-URI workspace paints only where its target resolved to a cell.
+	private isPaintable(workspace: string, target: FlashPaint): boolean {
+		return workspace === OUR_RUN_WORKSPACE || target.kind === 'in-cell'
 	}
 
 	// A flash paints only into the editor showing the document its run belongs to. A run whose
