@@ -1,11 +1,11 @@
 ---
 # sonic-pi-84kg
 title: 'Task P2: UI correctness batch (13 audit findings: notebook stop scope, badge races, stale tempo, silent no-ops)'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T13:07:05Z
-updated_at: 2026-12-21T14:28:45Z
+updated_at: 2026-12-21T15:19:58Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-s45n
@@ -56,3 +56,11 @@ blocked_by:
 ## Wave note
 
 Item 13 (boot sweep for already-open documents) is owned by the didOpen bean and lands with that fix; this batch skips item 13 (verify it exists instead).
+
+## Proof of Work
+
+- RED/GREEN per item (worker, dated 2026-12-21): all 12 scoped items with per-item red excerpts and green runs (notebook stop scope + interrupt-ended-jobs, scope-ended jobid match, statusbar stale-tempo clear, empty device messages, docs preview needs-server, badge repaint + header-line range, single-definition Load def, mixer volume reject + drive clamp naming, audio-device warning gated on isRunning incl. the parent-approved phase-2 call-site wiring, LSP hover MarkdownString prototype, HoverProvider null on missing range). Item 13 verified already present in shared-client and not reimplemented.
+- Commits: 18bd70f..dd1ce68 (9 file-grouped commits) on fix/ui-correctness; hook-protected.
+- Parent verification: merged into dev4; npm test full chain green (unit battery 62/62 incl. the new hover-provider suite, vsix smoke); budgets hold (extension.ts 990 after the phase-2 wiring); zero suppressions.
+- Regression attribution (parent bisect, full integration on warm installs): base df22daf 43/43; base+hygiene 42+1 failing; base+UI-ONLY 43/43 - the UI merge is fully exonerated; the single integration failure belongs to the runner-hygiene teardown (own bean: Bug P1: runner-hygiene teardown regresses notebook restart abandonment - completed-run marks never clear).
+- Residual: item 10's isRunning counts started jobs only (queued-not-started runs do not trigger the restart warning) - accepted as the worker noted, revisit if a user report lands.

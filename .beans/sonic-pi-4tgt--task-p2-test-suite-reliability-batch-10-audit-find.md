@@ -1,11 +1,11 @@
 ---
 # sonic-pi-4tgt
 title: 'Task P2: test-suite reliability batch (10 audit findings: gate feedback, eval-branch pins, FakeOsc dedupe, real-spawn boot tests)'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T13:06:46Z
-updated_at: 2026-12-21T14:27:41Z
+updated_at: 2026-12-21T16:02:57Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-pv38

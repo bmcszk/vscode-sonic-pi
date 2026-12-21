@@ -1,11 +1,11 @@
 ---
 # sonic-pi-j17f
 title: 'Task P2: LSP client correctness batch (reply ids, error replies, stderr reset, capability settle, version guard)'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T13:06:46Z
-updated_at: 2026-12-21T14:28:44Z
+updated_at: 2026-12-21T15:04:39Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-qavv
@@ -36,3 +36,10 @@ blocked_by:
 ## Acceptance criteria
 - [ ] Red-first unit per fix (reply-id match, error reply, stderr reset, capability settle, version guard)
 - [ ] npm test green; budgets; zero suppressions
+
+## Proof of Work
+
+- RED/GREEN per item (worker, dated 2026-12-21 on base 7a504e6 / committed tip): (1) reply-id match + timeout deletion - out-of-order and timeout reds {which:'second'}/{which:'live'} wrong, green; (2) error replies resolve undefined + one log line - red 0 warnings, green 1; (3) per-spawn stderr reset + close-based classification - red spawnCount 3 !== 1, green; (4) per-spawn onReady + idempotent capability settle on client identity - red 0 !== 2, green (fires once per spawn, later respawn settles ready); (5) initialize capability warning for missing diagnosticProvider/textDocumentSync - red 0, green 1; (6) diagnostics version guard after await - red 'v2 stale', green 'v3 fresh'.
+- Commits: 3077374, 19789e2, d53e88b on fix/lsp-correctness (fast-forwarded onto bb20443); hook-protected commits (full lint inside).
+- Parent verification on merged dev4: unit battery 61/61 (after npm run build - the parent's first direct run was against a stale out/ and red 3 LSP suites; rebuilt, all green), npm test full chain green (lint 0, format clean, build, battery, vsix smoke), budgets main.ts 980 / extension.ts 988, zero suppressions.
+- Residual: live-server behavior (real ruby-lsp respawn classification) is covered by the lsp-crash bean's patterns and integration; no separate real-daemon probe for reply-id ordering (unit-pinned at the client seam).
