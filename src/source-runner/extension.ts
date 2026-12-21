@@ -46,7 +46,7 @@ import { MuteRegistry } from '../loop-mute'
 import { LiveRuns } from '../live-runs'
 import { CueStore, Cue } from '../cue-store'
 import { CueInspector, EMPTY_STATE } from '../cue-inspector'
-import { runDevicePicker, DeviceNames } from '../audio-device-picker'
+import { confirmRunningCode, runDevicePicker, DeviceNames } from '../audio-device-picker'
 import { runGamepadPicker, runMidiPortPicker } from '../device-ports'
 import { LiveLoopBadgeDecorator } from '../live-loop-badges'
 import { buildPreviewCode } from '../docs-preview'
@@ -366,21 +366,8 @@ export const showAudioDevicePicker = async () => {
 }
 
 export const confirmThenReopenAudioDevice = async () => {
-	// Reopen-only path: the picker builder supplies the reopen entry, so reuse its dispatcher
-	// with a reopen-only pick and the same running-code confirm.
-	await runDevicePicker(
-		{
-			requestAudioDevices: () => {},
-			switchAudioDevice: () => {},
-			reopenAudioDevice: () => main.reopenAudioDevice(),
-		},
-		[],
-		{
-			showQuickPick: async (items) => items.find((i) => i.action === 'reopen'),
-			showWarningMessage: vscode.window.showWarningMessage,
-			isRunning: () => main.liveJobs.size > 0,
-		},
-	)
+	if (main.liveJobs.size > 0 && !(await confirmRunningCode(vscode.window.showWarningMessage))) return
+	main.reopenAudioDevice()
 }
 let playingLines: PlayingLineHighlighter
 let isRecording = false

@@ -61,6 +61,13 @@ export const buildDeviceQuickPickItems = (devices: DeviceNames | DeviceNames[]):
 	return items
 }
 
+export const confirmRunningCode = async (
+	showWarningMessage: DevicePrompt['showWarningMessage'],
+): Promise<boolean> => {
+	const answer = await showWarningMessage(RUNNING_CODE_CONFIRM.message, RUNNING_CODE_CONFIRM.confirm)
+	return answer === RUNNING_CODE_CONFIRM.confirm
+}
+
 export const runDevicePicker = async (
 	bridge: DeviceBridge,
 	deviceGroups: DeviceNames[],
@@ -72,13 +79,7 @@ export const runDevicePicker = async (
 		return
 	}
 	if (prompt.isRunning?.() ?? true) {
-		const answer = await prompt.showWarningMessage(
-			RUNNING_CODE_CONFIRM.message,
-			RUNNING_CODE_CONFIRM.confirm,
-		)
-		if (answer !== RUNNING_CODE_CONFIRM.confirm) {
-			return
-		}
+		if (!(await confirmRunningCode(prompt.showWarningMessage))) return
 	}
 	if (picked.action === 'switch') {
 		bridge.switchAudioDevice(picked.deviceName!)
