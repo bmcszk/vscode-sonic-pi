@@ -1,10 +1,11 @@
 ---
 # sonic-pi-rdw1
 title: 'Bug P2: wire battery mute scenario waits for an eval workspace that per-block runs never announce'
-status: draft
+status: completed
 type: bug
+priority: normal
 created_at: 2026-12-21T14:22:46Z
-updated_at: 2026-12-21T14:22:46Z
+updated_at: 2026-12-21T17:00:26Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-4tgt
@@ -23,3 +24,10 @@ test/e2e/wire.js mute scenario waits for `/run/started` with `entry.args[1] === 
 ## Skills for coder
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
+
+## Proof of Work
+
+- Diagnostic (worker, real daemon): whole-file scriptRunEnsuresServer emits only per-block cell-key /run/started pushes (file://2:..., file://7:...); the only args[1]==='eval' wait in wire.js belonged to the mute helper deregistered since f59ff37 - the bean's original premise described a dead wait, and the battery had been registering 4 scenarios while its strings claimed 5.
+- Fix (commit ee372af, parent-reviewed + merged): the registered mutePerLoop wait and the revived mute scenario both bind on isBlockARunStarted (startsWith 'file://' && includes BLOCK_A); mute re-registered as the 5th scenario, restoring real-daemon coverage for the mute->unmute restore path (previously zero); count strings now honest.
+- Parent verification on merged dev4: wire battery 5/5 on the real daemon incl. the revived "mute: a Mute cell click stops that run, never the session"; worker gates npm test + integration 43+ green.
+- Residual: the negative check (injected fake 'eval' run/started satisfies nothing) is asserted by the wait shape itself (startsWith 'file://'); no separate injection test was added - the predicate cannot match 'eval'.
