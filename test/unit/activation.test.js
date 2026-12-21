@@ -10,15 +10,29 @@ const { EventEmitter } = require('events')
 const registeredCommands = []
 const handlers = {}
 const subscriptions = []
+const infoMessages = []
 let outputChannelShows = 0
 
 const vscodeStub = {
 	EventEmitter: class {
 		constructor() {
-			this.event = (_listener) => ({ dispose() {} })
+			this.listeners = []
+			this.event = (listener) => {
+				this.listeners.push(listener)
+				return {
+					dispose: () => {
+						const index = this.listeners.indexOf(listener)
+						if (index >= 0) this.listeners.splice(index, 1)
+					},
+				}
+			}
 		}
-		fire() {}
-		dispose() {}
+		fire(value) {
+			for (const listener of [...this.listeners]) listener(value)
+		}
+		dispose() {
+			this.listeners.length = 0
+		}
 	},
 	Range: class {},
 	Selection: class {},
@@ -41,7 +55,10 @@ const vscodeStub = {
 		createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
 		createTreeView: (viewId, options) => ({ dispose() {} }),
 		showErrorMessage: async () => undefined,
-		showInformationMessage: async () => undefined,
+		showInformationMessage: async (message) => {
+			infoMessages.push(message)
+			return undefined
+		},
 		onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
 		tabGroups: { onDidChangeTabs: () => ({ dispose() {} }), all: [] },
 		showTextDocument: async () => ({}),
@@ -183,6 +200,42 @@ const tests = {
 		const { linkBpmInputValue } = require('../../out/link-label.js')
 		assert.strictEqual(linkBpmInputValue(undefined), '')
 		assert.strictEqual(linkBpmInputValue(124), '124')
+	},
+
+	async 'setLinkBpm with a live numeric session tempo explains the gate without prompting or sending'() {
+		// given a running server whose last run reported a numeric use_bpm tempo
+		const runner = require('../../out/source-runner/extension.js')
+		const main = runner.getMainForTest()
+		const sent = []
+		main.portsInitalizedResolver({ send: (message) => sent.push(message), dispose() {} })
+		main.serverStarted = true
+		main.onSessionBpm.fire(120)
+		let inputBoxes = 0
+		const originalInputBox = vscodeStub.window.showInputBox
+		vscodeStub.window.showInputBox = async () => {
+			inputBoxes++
+			return '124'
+		}
+		infoMessages.length = 0
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+
+		try {
+			// when the user dispatches the statusbar item's command
+			await handler()
+			await new Promise((resolve) => setImmediate(resolve))
+		} finally {
+			vscodeStub.window.showInputBox = originalInputBox
+			main.onAllRunsCompleted.fire()
+			main.serverStarted = false
+		}
+
+		// then the user sees why the click does nothing, no prompt opens, and nothing is sent
+		assert.strictEqual(inputBoxes, 0, 'the gate must not open the bpm input box')
+		assert.strictEqual(infoMessages.length, 1, 'the gate shows one explanation message')
+		assert.match(infoMessages[0], /use_bpm 120/, 'the message names the live session tempo')
+		assert.match(infoMessages[0], /Link mode/, 'the message says Link tempo needs Link-mode code')
+		assert.deepStrictEqual(sent, [], 'the gate sends no /run-code')
 	},
 
 	async 'the master volume command is gone - the mixer popover owns volume now'() {

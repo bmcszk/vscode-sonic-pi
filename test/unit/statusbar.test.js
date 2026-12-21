@@ -550,7 +550,7 @@ test('the mixer item hides when the server state leaves running', () => {
 
 // The setLinkBpm click gate (bean sonic-pi-sjqk) reads two things off the item: whether a
 // numeric session tempo is live, and the tempo to prefill when it is not. The click path
-// itself is pinned in link-status.test.js against the real command handler.
+// itself is pinned in activation.test.js against the real command handler.
 test('the session tempo is readable for the click gate and clears when all runs complete', () => {
 	// given
 	createdItems = []
