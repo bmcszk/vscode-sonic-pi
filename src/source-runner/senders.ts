@@ -97,11 +97,12 @@ export const setMasterVolume = ({ send, token }: SenderContext, volumePercent: n
 	send(new OSC.Message('/mixer-output-volume', token, volumePercent / 100))
 
 // Per-device MIDI/gamepad enables carry on=1|0, never a boolean: the daemon tests args[3]==1
-// (spider-server.rb:746-764). A gamepad is addressed by its index in devices-list.
+// (spider-server.rb:746-764). A MIDI port is addressed by its display name; a gamepad by its
+// index in devices-list.
 export const midiPortEnable = (
 	{ send, token }: SenderContext,
 	direction: 'in' | 'out',
-	port: number,
+	port: string,
 	on: boolean,
 ) => send(new OSC.Message('/midi-port-enable', token, direction, port, on ? 1 : 0))
 

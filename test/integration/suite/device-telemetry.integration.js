@@ -51,19 +51,20 @@ suite('Device and live-loop telemetry', () => {
 		)
 		// when the user picks the input port, the enable goes out flipped, on the real wire
 		const mark = host.mark()
-		runner().pickMidiPortForTest({ port: 'in', index: 0, enabled: false })
+		runner().pickMidiPortForTest({ port: 'in', name: 'LPD8', enabled: false })
 		await host.waitForMessage(
 			'/midi-port-enable',
 			mark,
-			(message) => message.args[1] === 'in' && message.args[2] === 0 && message.args[3] === 1,
+			(message) => message.args[1] === 'in' && message.args[2] === 'LPD8' && message.args[3] === 1,
 		)
 		// and an enabled port picked again goes out off
 		const offMark = host.mark()
-		runner().pickMidiPortForTest({ port: 'out', index: 0, enabled: true })
+		runner().pickMidiPortForTest({ port: 'out', name: 'MicroBrute', enabled: true })
 		await host.waitForMessage(
 			'/midi-port-enable',
 			offMark,
-			(message) => message.args[1] === 'out' && message.args[2] === 0 && message.args[3] === 0,
+			(message) =>
+				message.args[1] === 'out' && message.args[2] === 'MicroBrute' && message.args[3] === 0,
 		)
 	})
 

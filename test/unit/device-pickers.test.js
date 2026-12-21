@@ -144,20 +144,20 @@ const tests = {
 		assert.strictEqual(main.lastMidiInPorts, '')
 	},
 
-	async 'picking an input port sends /midi-port-enable with the state flipped on'() {
+	async 'picking an input port sends /midi-port-enable with the port name and the state flipped on'() {
 		// given a daemon that reported one disabled input port and no output ports
 		const main = mainWithPorts('false\tLaunchkey Mini', '')
 		// when the user picks it
 		await runMidiPortPicker(main, { showQuickPick: async (items) => pickFirstDevice(items) })
 		await flush()
-		// then the enable carries the direction, the port index and the flipped flag
+		// then the enable carries the direction, the port name and the flipped flag
 		assert.deepStrictEqual(
 			sent().map((message) => [message.address, message.args]),
-			[['/midi-port-enable', [TOKEN, 'in', 0, 1]]],
+			[['/midi-port-enable', [TOKEN, 'in', 'Launchkey Mini', 1]]],
 		)
 	},
 
-	async 'picking an enabled output port turns it off and keeps its list index'() {
+	async 'picking an enabled output port turns it off and sends that port name'() {
 		const main = mainWithPorts('', 'true\tIAC Driver Bus 1\ntrue\tArturia KeyStep 32')
 		await runMidiPortPicker(main, {
 			showQuickPick: async (items) => items.find((item) => item.label.includes('KeyStep')),
@@ -165,7 +165,7 @@ const tests = {
 		await flush()
 		assert.deepStrictEqual(
 			sent().map((message) => [message.address, message.args]),
-			[['/midi-port-enable', [TOKEN, 'out', 1, 0]]],
+			[['/midi-port-enable', [TOKEN, 'out', 'Arturia KeyStep 32', 0]]],
 		)
 	},
 
