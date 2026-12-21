@@ -737,18 +737,6 @@ const registerCueInspector = (context: vscode.ExtensionContext) => {
 // open Sonic Pi tabs even though another one is about to activate, and stopping the
 // daemon on that transient would kill a session mid-play.
 const registerLastEditorClose = (context: vscode.ExtensionContext) => {
-	// When the user opts in, closing the last Sonic Pi editor shuts the server down.
-	// Only a Sonic Pi editor closing says anything about Sonic Pi editors: closing the
-	// settings file or a README of an otherwise Sonic Pi-free window must not kill the server.
-	// The count is sampled after the close event, so it sees the editors that remain: open
-	// editor tabs, not every document the extension host still holds open (a document can
-	// outlive its tab) and not a notebook's Sonic Pi cell documents, which have no tab of
-	// their own - closing a notebook tab closes the notebook, never its cells one by one.
-	// Tab events, not document events: a closed tab's document can linger in the host, so
-	// onDidCloseTextDocument either fires late or never for the last editor.
-	// The decision is debounced: while tabs switch, VS Code can transiently report zero
-	// open Sonic Pi tabs even though another one is about to activate, and stopping the
-	// daemon on that transient would kill a session mid-play.
 	let lastEditorCloseTimer: ReturnType<typeof setTimeout> | undefined
 	const lastEditorCloseDecision = () => {
 		if (lastEditorCloseTimer) {
