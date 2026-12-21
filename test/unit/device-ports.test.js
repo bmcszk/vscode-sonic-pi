@@ -19,6 +19,9 @@ const {
 	parseDevicePairs,
 	buildPortQuickPickItems,
 	buildGamepadQuickPickItems,
+	runMidiPortPicker,
+	runGamepadPicker,
+	REFRESH_ACTION,
 } = require('../../out/device-ports.js')
 
 const SEPARATOR = vscodeStub.QuickPickItemKind.Separator
@@ -117,6 +120,56 @@ const tests = {
 	'no devices at all yields no items, so the caller can report an empty list'() {
 		assert.deepStrictEqual(buildPortQuickPickItems([], []), [])
 		assert.deepStrictEqual(buildGamepadQuickPickItems([]), [])
+	},
+
+	async 'the empty MIDI list says so and still offers Refresh'() {
+		// given a daemon that reported no MIDI ports
+		const main = {
+			lastMidiInPorts: '',
+			lastMidiOutPorts: '',
+			lastGamepads: '',
+			midiPortEnable() {},
+			midiReset() {},
+			gamepadEnable() {},
+		}
+		const messages = []
+		const offered = []
+		// when the MIDI picker opens
+		await runMidiPortPicker(main, {
+			showQuickPick: async (items) => {
+				offered.push(...items)
+				return undefined
+			},
+			showInformationMessage: async (message) => messages.push(message),
+		})
+		// then the empty list is stated, not silent, and Refresh stays available
+		assert.deepStrictEqual(messages, ['No MIDI devices reported - use Refresh to re-enumerate'])
+		assert.ok(offered.some((item) => item.action === REFRESH_ACTION))
+	},
+
+	async 'an empty gamepad list tells the user and opens no picker'() {
+		// given a daemon that reported no gamepads
+		const main = {
+			lastMidiInPorts: '',
+			lastMidiOutPorts: '',
+			lastGamepads: '',
+			midiPortEnable() {},
+			midiReset() {},
+			gamepadEnable() {},
+		}
+		const messages = []
+		let opened = false
+		// when the gamepad picker runs
+		await runGamepadPicker(main, {
+			showQuickPick: async () => {
+				opened = true
+				return undefined
+			},
+			showInformationMessage: async (message) => messages.push(message),
+		})
+		// then the user is told instead of the command doing nothing
+		assert.strictEqual(opened, false)
+		assert.deepStrictEqual(messages, ['No gamepads reported'])
 	},
 }
 

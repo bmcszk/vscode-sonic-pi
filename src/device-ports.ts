@@ -112,16 +112,24 @@ export type DevicePickerUi = {
 	showQuickPick: (
 		items: (PortQuickPickItem | GamepadQuickPickItem)[],
 	) => PromiseLike<PortQuickPickItem | GamepadQuickPickItem | undefined>
+	showInformationMessage?: (message: string) => unknown
 }
 
+const notify = (ui: DevicePickerUi, message: string): PromiseLike<unknown> | unknown =>
+	ui.showInformationMessage
+		? ui.showInformationMessage(message)
+		: vscode.window.showInformationMessage(message)
+
+const EMPTY_MIDI_MESSAGE = 'No MIDI devices reported - use Refresh to re-enumerate'
+const EMPTY_GAMEPAD_MESSAGE = 'No gamepads reported'
+
 export const runMidiPortPicker = async (main: DevicePickerMain, ui: DevicePickerUi): Promise<void> => {
-	const items: PortPickerItem[] = [
-		...buildPortQuickPickItems(
-			parseDevicePairs(main.lastMidiInPorts),
-			parseDevicePairs(main.lastMidiOutPorts),
-		),
-		refreshItem(),
-	]
+	const deviceItems = buildPortQuickPickItems(
+		parseDevicePairs(main.lastMidiInPorts),
+		parseDevicePairs(main.lastMidiOutPorts),
+	)
+	if (deviceItems.length === 0) await notify(ui, EMPTY_MIDI_MESSAGE)
+	const items: PortPickerItem[] = [...deviceItems, refreshItem()]
 	const picked = (await ui.showQuickPick(items)) as PortPickerItem | undefined
 	if (!picked) return
 	if (picked.action === REFRESH_ACTION) {
@@ -134,7 +142,10 @@ export const runMidiPortPicker = async (main: DevicePickerMain, ui: DevicePicker
 
 export const runGamepadPicker = async (main: DevicePickerMain, ui: DevicePickerUi): Promise<void> => {
 	const items = buildGamepadQuickPickItems(parseDevicePairs(main.lastGamepads))
-	if (items.length === 0) return
+	if (items.length === 0) {
+		await notify(ui, EMPTY_GAMEPAD_MESSAGE)
+		return
+	}
 	const picked = (await ui.showQuickPick(items)) as GamepadQuickPickItem | undefined
 	if (!picked || picked.pad === undefined || picked.enabled === undefined) return
 	main.gamepadEnable(picked.pad, !picked.enabled)
