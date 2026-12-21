@@ -1,5 +1,6 @@
 import * as vscode from 'vscode'
 import { FlashPaint } from './cell-flash-map'
+import type { DecoratableEditor } from './decoratable-editor'
 
 const FLASH_TTL_MS = 250
 const DECORATION_END_CHARACTER = 1000
@@ -13,14 +14,9 @@ export interface PlayingLineSettings {
 	showPlayingLineHighlight(): boolean
 }
 
-export interface PlayingLineEditor {
-	document: { uri: { toString(): string } }
-	setDecorations(decorationType: vscode.TextEditorDecorationType, ranges: vscode.Range[]): void
-}
-
 export interface PlayingLineHighlighterDeps {
 	config: PlayingLineSettings
-	editor?: () => PlayingLineEditor | undefined
+	editor?: () => DecoratableEditor | undefined
 	// Notebook runs flash joined-script lines, which belong to one cell editor rather than a file.
 	flashTarget?: (workspace: string, line: number) => FlashPaint
 	now?: () => number
@@ -40,7 +36,7 @@ interface ActiveLine {
 // run the daemon reported as playing stays lit until that run ends.
 export class PlayingLineHighlighter {
 	private readonly config: PlayingLineSettings
-	private readonly editor: () => PlayingLineEditor | undefined
+	private readonly editor: () => DecoratableEditor | undefined
 	private readonly flashTarget: (workspace: string, line: number) => FlashPaint
 	private readonly now: () => number
 	private readonly schedule: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>
@@ -52,7 +48,7 @@ export class PlayingLineHighlighter {
 	// one script at a time, so a new run replaces the previous run's document.
 	private readonly runDocument: { document: string | undefined } = { document: undefined }
 	private readonly lineDocuments = new Map<number, string>()
-	private paintedEditors = new Set<PlayingLineEditor>()
+	private paintedEditors = new Set<DecoratableEditor>()
 	private sweepTimer: ReturnType<typeof setTimeout> | undefined
 	private sweepAt = 0
 
@@ -151,7 +147,7 @@ export class PlayingLineHighlighter {
 
 	// A flash paints only into the editor showing the document its run belongs to. A run whose
 	// dock names another document keeps its lines dark here rather than lighting the wrong file.
-	private paintsForRun(document: string, editor: PlayingLineEditor): boolean {
+	private paintsForRun(document: string, editor: DecoratableEditor): boolean {
 		return editor.document.uri.toString() === document
 	}
 
@@ -252,7 +248,7 @@ export class PlayingLineHighlighter {
 
 	// Only the lines lit for the document this editor shows: a line of another run's file is dark
 	// here instead of lighting a line of the wrong script.
-	private rangesFor(editor: PlayingLineEditor): vscode.Range[] {
+	private rangesFor(editor: DecoratableEditor): vscode.Range[] {
 		const document = editor.document.uri.toString()
 		const ranges: vscode.Range[] = []
 		for (const [line, active] of this.activeLines) {
