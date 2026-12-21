@@ -192,14 +192,32 @@ const tests = {
 		}
 	},
 
-	async 'setLinkBpm input default comes from linkBpmInputValue'() {
-		// The with-server input-box default rides on linkBpmInputValue (pure, tested in
-		// link-label.test.js). Here we pin the wiring contract: the cold-window path stays
-		// silent (previous test) and a session that never reported a tempo leaves the
-		// prompt empty instead of pre-filling a bpm nobody measured (bean sonic-pi-o591).
-		const { linkBpmInputValue } = require('../../out/link-label.js')
-		assert.strictEqual(linkBpmInputValue(undefined), '')
-		assert.strictEqual(linkBpmInputValue(124), '124')
+	async 'setLinkBpm prompt prefills the tempo on screen and stays empty when none reported'() {
+		// given a running server and the command handler
+		const runner = require('../../out/source-runner/extension.js')
+		const main = runner.getMainForTest()
+		const handler = handlers['vscode-sonic-pi.setLinkBpm']
+		assert.ok(handler, 'setLinkBpm command should be registered')
+		main.serverStarted = true
+		let inputValue
+		const originalInputBox = vscodeStub.window.showInputBox
+		vscodeStub.window.showInputBox = async (options) => {
+			inputValue = options.value
+			return undefined
+		}
+		try {
+			// when the session reported no tempo / then the prompt is genuinely empty
+			await handler()
+			assert.strictEqual(inputValue, '', 'no reported tempo leaves the prompt empty')
+			// when Link reported a tempo / then the prompt opens at it
+			main.onLinkBpm.fire(124)
+			await handler()
+			assert.strictEqual(inputValue, '124', 'the tempo on screen prefills the prompt')
+		} finally {
+			vscodeStub.window.showInputBox = originalInputBox
+			main.serverStarted = false
+			main.onServerState.fire('stopped')
+		}
 	},
 
 	async 'setLinkBpm with a live numeric session tempo explains the gate without prompting or sending'() {

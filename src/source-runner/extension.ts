@@ -46,7 +46,6 @@ import { MuteRegistry } from '../loop-mute'
 import { LiveRuns } from '../live-runs'
 import { CueStore, Cue } from '../cue-store'
 import { CueInspector, EMPTY_STATE } from '../cue-inspector'
-import { linkBpmInputValue } from '../link-label'
 import { runDevicePicker, DeviceNames } from '../audio-device-picker'
 import { runGamepadPicker, runMidiPortPicker } from '../device-ports'
 import { LiveLoopBadgeDecorator } from '../live-loop-badges'
@@ -553,7 +552,7 @@ const registerStatusBar = (context: vscode.ExtensionContext): SonicPiStatusBar =
 			}
 			const input = await vscode.window.showInputBox({
 				prompt: 'Link BPM (20-999)',
-				value: linkBpmInputValue(statusBar.getCurrentBpm()),
+				value: statusBar.getCurrentBpm()?.toString() ?? '',
 			})
 			if (input === undefined) return
 			const bpm = parseFloat(input)
