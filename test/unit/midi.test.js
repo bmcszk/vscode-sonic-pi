@@ -124,18 +124,18 @@ const tests = {
 		assert.strictEqual(shouldAutoStartGamepad('gamepad_button :a', true), false)
 	},
 
-	async 'midi-port-enable sends (token, direction, port, 1|0)'() {
+	async 'midi-port-enable sends (token, direction, port name, 1|0)'() {
 		// when the user toggles an output port on and an input port off
 		const main = startedMain()
-		main.midiPortEnable('out', 2, true)
-		main.midiPortEnable('in', 0, false)
+		main.midiPortEnable('out', 'Arturia KeyStep 32', true)
+		main.midiPortEnable('in', 'Launchkey Mini', false)
 		await flush()
 		// then each message keeps the daemon's arg order (spider-server.rb:746-754)
 		assert.deepStrictEqual(
 			oscInstances[oscInstances.length - 1].sent.map((m) => [m.address, m.args]),
 			[
-				['/midi-port-enable', [TOKEN, 'out', 2, 1]],
-				['/midi-port-enable', [TOKEN, 'in', 0, 0]],
+				['/midi-port-enable', [TOKEN, 'out', 'Arturia KeyStep 32', 1]],
+				['/midi-port-enable', [TOKEN, 'in', 'Launchkey Mini', 0]],
 			],
 		)
 	},

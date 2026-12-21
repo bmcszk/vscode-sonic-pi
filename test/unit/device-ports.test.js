@@ -67,11 +67,11 @@ const tests = {
 			['Inputs', 'Outputs'],
 		)
 		assert.deepStrictEqual(
-			picks(items).map((item) => [item.label, item.description, item.port, item.enabled]),
+			picks(items).map((item) => [item.label, item.description, item.port, item.name, item.enabled]),
 			[
-				['$(check) Launchkey Mini', 'Input', 'in', true],
-				['$(circle-outline) IAC Driver Bus 1', 'Output', 'out', false],
-				['$(check) Arturia KeyStep 32', 'Output', 'out', true],
+				['$(check) Launchkey Mini', 'Input', 'in', 'Launchkey Mini', true],
+				['$(circle-outline) IAC Driver Bus 1', 'Output', 'out', 'IAC Driver Bus 1', false],
+				['$(check) Arturia KeyStep 32', 'Output', 'out', 'Arturia KeyStep 32', true],
 			],
 		)
 	},

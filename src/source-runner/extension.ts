@@ -252,12 +252,12 @@ export const deviceListCacheForTest = () => {
 
 // Test seam (integration only): the device pickers' QuickPick cannot be driven headlessly, so
 // the suite proves the picked item's outcome - the sender call it makes - through this hook.
-// The item shape is the one buildPortQuickPickItems produces (port direction + list index).
-export const pickMidiPortForTest = (pick: { port: 'in' | 'out'; index: number; enabled: boolean }) => {
+// The item shape is the one buildPortQuickPickItems produces (port direction + display name).
+export const pickMidiPortForTest = (pick: { port: 'in' | 'out'; name: string; enabled: boolean }) => {
 	if (!main) {
 		throw Error('Runner not initialized')
 	}
-	main.midiPortEnable(pick.port, pick.index, !pick.enabled)
+	main.midiPortEnable(pick.port, pick.name, !pick.enabled)
 }
 
 export const pickGamepadForTest = (pick: { index: number; enabled: boolean }) => {

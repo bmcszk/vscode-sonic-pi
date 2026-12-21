@@ -10,6 +10,7 @@ export type PortDirection = 'in' | 'out'
 
 export type PortQuickPickItem = vscode.QuickPickItem & {
 	port?: PortDirection
+	name?: string
 	enabled?: boolean
 }
 
@@ -60,6 +61,7 @@ export const buildPortQuickPickItems = (
 				label: `${toggleLabel(pair.enabled)} ${pair.name}`,
 				description: DIRECTION_LABELS[group.direction].replace(/s$/, ''),
 				port: group.direction,
+				name: pair.name,
 				enabled: pair.enabled,
 			})
 		}
@@ -101,7 +103,7 @@ export type DevicePickerMain = {
 	readonly lastMidiInPorts: string
 	readonly lastMidiOutPorts: string
 	readonly lastGamepads: string
-	midiPortEnable(direction: PortDirection, port: number, on: boolean): void
+	midiPortEnable(direction: PortDirection, port: string, on: boolean): void
 	midiReset(): void
 	gamepadEnable(pad: number, on: boolean): void
 }
@@ -126,14 +128,9 @@ export const runMidiPortPicker = async (main: DevicePickerMain, ui: DevicePicker
 		main.midiReset()
 		return
 	}
-	if (picked.port === undefined || picked.enabled === undefined) return
-	main.midiPortEnable(picked.port, portIndexFor(items, picked), !picked.enabled)
+	if (picked.port === undefined || picked.name === undefined || picked.enabled === undefined) return
+	main.midiPortEnable(picked.port, picked.name, !picked.enabled)
 }
-
-// The item carries the port's index within its own direction list, which is what
-// /midi-port-enable addresses (spider-server.rb:746); the picker order is not the wire order.
-const portIndexFor = (items: PortPickerItem[], picked: PortPickerItem): number =>
-	items.filter((item) => item.port === picked.port).indexOf(picked)
 
 export const runGamepadPicker = async (main: DevicePickerMain, ui: DevicePickerUi): Promise<void> => {
 	const items = buildGamepadQuickPickItems(parseDevicePairs(main.lastGamepads))

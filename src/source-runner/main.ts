@@ -927,7 +927,7 @@ export class Main {
 	setLpf = (freq: number | 'off') => senders.setLpf(this.senderContext(), freq)
 	setHpf = (freq: number | 'off') => senders.setHpf(this.senderContext(), freq)
 	setMasterVolume = (volumePercent: number) => senders.setMasterVolume(this.senderContext(), volumePercent)
-	midiPortEnable = (direction: 'in' | 'out', port: number, on: boolean) =>
+	midiPortEnable = (direction: 'in' | 'out', port: string, on: boolean) =>
 		senders.midiPortEnable(this.senderContext(), direction, port, on)
 	// Re-enumeration: the daemon refreshes its device list and pushes the new one.
 	midiReset = () => senders.midiReset(this.senderContext())
