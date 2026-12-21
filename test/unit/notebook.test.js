@@ -57,6 +57,9 @@ const vscodeStub = {
 		onDidChangeConfiguration: () => ({ dispose() {} }),
 		onDidChangeTextDocument: () => ({ dispose() {} }),
 		onDidCloseTextDocument: () => ({ dispose() {} }),
+		onDidOpenTextDocument: () => ({ dispose() {} }),
+		onDidSaveTextDocument: () => ({ dispose() {} }),
+		workspaceFolders: [],
 		registerNotebookSerializer: () => ({ dispose() {} }),
 		visibleTextEditors: [],
 		textDocuments: [],
@@ -73,6 +76,14 @@ const vscodeStub = {
 		registerCodeLensProvider: () => ({ dispose() {} }),
 		registerCompletionItemProvider: () => ({ dispose() {} }),
 		registerHoverProvider: () => ({ dispose() {} }),
+		registerDefinitionProvider: () => ({ dispose() {} }),
+		// Ruby LSP diagnostics controller creates one named collection at activate time.
+		createDiagnosticCollection: () => ({
+			set() {},
+			delete() {},
+			clear() {},
+			dispose() {},
+		}),
 	},
 	notebooks: {
 		registerNotebookSerializer: () => ({ dispose() {} }),
@@ -113,7 +124,9 @@ const createdControllers = []
 class FakeMain {
 	constructor() {
 		this.onRunStarted = new StubEventEmitter()
+		this.onWorkspaceStarted = new StubEventEmitter()
 		this.onRunEnded = new StubEventEmitter()
+		this.onAllRunsCompleted = new StubEventEmitter()
 		this.onFlash = new StubEventEmitter()
 		this.onServerState = new StubEventEmitter()
 		this.onVersion = new StubEventEmitter()
@@ -122,9 +135,14 @@ class FakeMain {
 		this.onReceiverOpened = new StubEventEmitter()
 		this.onCue = new StubEventEmitter()
 		this.onMixerSettings = new StubEventEmitter()
+		this.onSessionBpm = new StubEventEmitter()
 		this.onLinkBpm = new StubEventEmitter()
 		this.onLinkPeers = new StubEventEmitter()
 		this.onSupersonicDevices = new StubEventEmitter()
+		// The badge decorator registry subscribes to the live-loop pushes and the store it paints.
+		this.onLiveLoopScope = new StubEventEmitter()
+		this.onLiveLoopScopeEnded = new StubEventEmitter()
+		this.liveLoopScope = { clear() {}, list: () => [] }
 		this.receiving = true
 		this.serverStarted = false
 		this.restartInProgress = false
@@ -239,8 +257,8 @@ const makeCell = (name, text = 'play 60') => ({
 	document: { uri: { toString: () => name }, getText: () => text },
 })
 
-const makeNotebook = (cells) => ({
-	uri: { toString: () => 'file:///tutorial.pibook' },
+const makeNotebook = (cells, uri = 'file:///tutorial.pibook') => ({
+	uri: { toString: () => uri },
 	getCells: () => cells,
 })
 
@@ -598,8 +616,8 @@ const tests = {
 		settings.launchSonicPiServerAutomatically = 'ruby'
 	},
 	async 'stopping a cell stops the sound: interrupt ends the execution and kills that run'() {
-		const { main, handler, notebook } = openController()
 		const cells = [makeCell('c1', 'live_loop :probe do\n  play 60\n  sleep 1\nend')]
+		const { main, handler, notebook } = openController(cells)
 		main.serverStarted = true
 
 		handler(cells, notebook).catch(() => {})
@@ -617,6 +635,99 @@ const tests = {
 			'interrupt must kill the interrupted cell run - otherwise the sound continues, got: ' +
 				main.events.join(','),
 		)
+	},
+
+	async 'stopping a cell from one notebook leaves the other open notebook and the session alone'() {
+		const { main, controller, handler } = openController()
+		main.serverStarted = true
+		const cellA = makeCell('cell-a', 'play 60')
+		const cellB = makeCell('cell-b', 'play 62')
+		const notebookA = makeNotebook([cellA], 'file:///a.pibook')
+		const notebookB = makeNotebook([cellB], 'file:///b.pibook')
+
+		const runA = handler([cellA], notebookA)
+		await flush()
+		main.onRunStarted.fire(0)
+		const runB = handler([cellB], notebookB)
+		await flush()
+		main.onRunStarted.fire(1)
+
+		controller.stopNotebook('cell-a')
+
+		assert.strictEqual(executionOf(cellA).ended, true, 'the named notebook cell stops')
+		assert.strictEqual(executionOf(cellB).ended, false, 'the other notebook cell keeps running')
+		assert.ok(
+			main.events.includes('stopCell:cell-a'),
+			'only the named notebook cell stops, got: ' + main.events.join(','),
+		)
+		assert.ok(
+			!main.events.includes('stopAll'),
+			'the whole session is not stopped for a tracked notebook cell, got: ' + main.events.join(','),
+		)
+
+		main.onRunEnded.fire(0)
+		main.onRunEnded.fire(1)
+		await runA
+		await runB
+	},
+
+	async 'stopping an unknown notebook cell falls back to the whole session stop'() {
+		const { main, controller } = openController()
+
+		controller.stopNotebook('missing-cell')
+
+		assert.deepStrictEqual(
+			main.events,
+			['stopAll'],
+			'a cell no working copy owns stops the session instead of silently doing nothing',
+		)
+	},
+
+	async 'interrupt ends only executions whose daemon jobs are stopped'() {
+		const { main, handler } = openController()
+		main.serverStarted = true
+		const startedCell = makeCell('started-cell', 'play 60')
+		const otherCell = makeCell('other-cell', 'play 62')
+		const pendingCell = makeCell('pending-cell', 'play 64')
+		const notebook = makeNotebook([startedCell, pendingCell], 'file:///a.pibook')
+		const otherNotebook = makeNotebook([otherCell], 'file:///b.pibook')
+
+		const startedRun = handler([startedCell], notebook)
+		await flush()
+		main.onRunStarted.fire(0)
+		const otherRun = handler([otherCell], otherNotebook)
+		await flush()
+		main.onRunStarted.fire(1)
+		const pendingRun = handler([pendingCell], notebook)
+		await flush()
+
+		const controllerObject = createdControllers.at(-1)
+		await controllerObject.interruptHandler(notebook)
+
+		assert.strictEqual(executionOf(startedCell).ended, true, 'the started job is stopped and shown stopped')
+		assert.strictEqual(
+			executionOf(pendingCell).ended,
+			false,
+			'a run whose job never started is not shown stopped while it can still sound',
+		)
+		assert.strictEqual(
+			executionOf(otherCell).ended,
+			false,
+			'another notebook run is not shown stopped',
+		)
+		assert.deepStrictEqual(
+			main.events.filter((event) => event.startsWith('stopCell:')),
+			['stopCell:started-cell'],
+			'only the stopped notebook execution is stopped, got: ' + main.events.join(','),
+		)
+
+		main.onRunEnded.fire(0)
+		main.onRunEnded.fire(1)
+		main.onRunStarted.fire(2)
+		main.onRunEnded.fire(2)
+		await startedRun
+		await otherRun
+		await pendingRun
 	},
 }
 

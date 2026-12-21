@@ -4,49 +4,14 @@
 const assert = require('assert')
 const Module = require('module')
 const { EventEmitter } = require('events')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const oscInstances = []
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		this.sent = []
-		oscInstances.push(this)
-		const events = new Map()
-		this.plugin = {
-			socket: {
-				connect: () => {},
-				on: (name, cb) => {
-					events.set(name, cb)
-				},
-				emit: (name, err) => {
-					const cb = events.get(name)
-					if (cb) cb(err)
-				},
-			},
-		}
-	}
-	fire(address, message) {
-		const callback = this.handlers.get(address)
-		if (!callback) throw new Error(`no handler for ${address}`)
-		callback(message)
-	}
-	open() {}
-	on(address, callback) {
-		this.handlers.set(address, callback)
-		return this.handlers.size
-	}
-	send(message) {
-		this.sent.push(message)
-	}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances)
+
+// Warnings the bridge shows the user: a mute that has nothing to stop must say so.
+const warnings = []
 
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
@@ -70,6 +35,14 @@ const vscodeStub = {
 		registerCodeLensProvider: () => ({ dispose() {} }),
 		registerCompletionItemProvider: () => ({ dispose() {} }),
 		registerHoverProvider: () => ({ dispose() {} }),
+		registerDefinitionProvider: () => ({ dispose() {} }),
+		// Ruby LSP diagnostics controller creates one named collection at activate time.
+		createDiagnosticCollection: () => ({
+			set() {},
+			delete() {},
+			clear() {},
+			dispose() {},
+		}),
 	},
 	notebooks: {
 		registerNotebookSerializer: () => ({ dispose() {} }),
@@ -83,7 +56,9 @@ const vscodeStub = {
 		createTreeView: () => ({ title: '', dispose() {} }),
 		createTextEditorDecorationType: () => ({}),
 		showInformationMessage: async () => undefined,
-		showWarningMessage: async () => undefined,
+		showWarningMessage: async (text) => {
+			warnings.push(text)
+		},
 		activeTextEditor: undefined,
 		visibleTextEditors: [],
 		onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
@@ -94,6 +69,10 @@ const vscodeStub = {
 		getConfiguration: () => ({ get: (_key, fallback) => fallback }),
 		onDidChangeConfiguration: () => ({ dispose() {} }),
 		onDidChangeTextDocument: () => ({ dispose() {} }),
+		onDidOpenTextDocument: () => ({ dispose() {} }),
+		onDidSaveTextDocument: () => ({ dispose() {} }),
+		workspaceFolders: [],
+		textDocuments: [],
 		onDidCloseTextDocument: () => ({ dispose() {} }),
 		registerTextDocumentContentProvider: () => ({ dispose() {} }),
 		registerNotebookSerializer: () => ({ dispose() {} }),
@@ -109,7 +88,9 @@ class FakeMain {
 	constructor() {
 		for (const name of [
 			'onRunStarted',
+			'onWorkspaceStarted',
 			'onRunEnded',
+			'onAllRunsCompleted',
 			'onFlash',
 			'onServerState',
 			'onVersion',
@@ -118,12 +99,17 @@ class FakeMain {
 			'onReceiverOpened',
 			'onCue',
 			'onMixerSettings',
+			'onSessionBpm',
 			'onLinkBpm',
 			'onLinkPeers',
 			'onSupersonicDevices',
+			'onLiveLoopScope',
+			'onLiveLoopScopeEnded',
 		]) {
 			this[name] = new StubEmitter()
 		}
+		this.liveLoopScope = { clear() {}, list: () => [] }
+		this.stopsCell = true
 		this.events = []
 		this.runCodeCalls = []
 		FakeMain.instances.push(this)
@@ -132,8 +118,11 @@ class FakeMain {
 		FakeMain.instances = []
 	}
 	checkSonicPiPath() {}
+	// A stop answers whether it stopped anything: the mute bridge warns the user when nothing was
+	// playing. A test that wants that answer turns this off.
 	stopCell(cells) {
 		this.events.push('stopCell:' + cells.join(','))
+		return this.stopsCell
 	}
 	stopAllJobs() {
 		this.events.push('stopAll')
@@ -191,6 +180,21 @@ const tests = {
 			'the registry kept the cell last-run code and its cells',
 		)
 	},
+	async 'a mute with nothing playing says so instead of stopping the session'() {
+		warnings.length = 0
+		const main = activateRunner()
+		main.stopsCell = false
+		runner.muteCellByKeys(['cell-a'], 'loop 60')
+		await flush()
+		assert.deepStrictEqual(main.events, ['stopCell:cell-a'], 'the mute named just that cell')
+		assert.ok(!main.events.includes('stopAll'), 'a mute never falls through to the session stop')
+		assert.strictEqual(warnings.length, 1, 'the user is told why nothing stopped')
+		assert.match(warnings[0], /nothing is playing/, 'the warning says nothing is playing')
+		assert.ok(
+			runner.unmuteCellByKeys(['cell-a']) !== undefined,
+			'the cell is muted, so Unmute re-runs it',
+		)
+	},
 	async 'unmute re-sends the code with the same workspace and never stops the session'() {
 		activateRunner()
 		runner.muteCellByKeys(['cell-a', 'cell-b'], 'live_loop :drums')
@@ -237,7 +241,8 @@ const tests = {
 		const registry = new MuteRegistry()
 		for (let i = 0; i < 64; i++) registry.mute(['cell-' + i], 'code ' + i)
 		registry.mute(['cell-late'], 'late code')
-		assert.strictEqual(registry.size(), 64, 'cap holds at 64 entries')
+		assert.strictEqual(registry.isMuted('cell-0'), false, 'cap holds at 64 entries: oldest dropped')
+		assert.strictEqual(registry.isMuted('cell-1'), true, 'the next oldest survives the cap')
 		assert.strictEqual(registry.unmute(['cell-0']), undefined, 'the oldest entry was dropped')
 		assert.ok(registry.unmute(['cell-late']), 'the newest entry survived')
 	},

@@ -32,7 +32,6 @@ function writeBooterLog({ daemonPort, sendPort, listenPort, token }) {
 }
 
 suite('Takeover on play', () => {
-	let appCommands
 	let replyPortOfOtherWindow
 	let oldDaemon
 	let spider
@@ -49,19 +48,20 @@ suite('Takeover on play', () => {
 		await host.activateExtension()
 		await host.updateSetting('connectionMode', 'auto')
 		await host.updateSetting('launchSonicPiServerAutomatically', 'never')
-		appCommands = await host.openOscReceiver()
 		// The other window holds the app's reply port: this window's bind fails (EADDRINUSE), so
-		// it can hear nothing and must take the daemon over before it can play.
+		// it can hear nothing and must take the daemon over before it can play. The stand-in
+		// spider binds the app's spider port (the probe target); the squatter holds the reply port.
+		const sendPort = await host.freePort()
 		replyPortOfOtherWindow = await host.openOscReceiver()
 		oldDaemon = await host.openOscReceiver()
 		writeBooterLog({
 			daemonPort: oldDaemon.port,
-			sendPort: appCommands.port,
+			sendPort,
 			listenPort: replyPortOfOtherWindow.port,
 			token: APP_TOKEN,
 		})
 		spider = host.spawnFakeSpider({
-			sendPort: appCommands.port,
+			sendPort,
 			listenPort: replyPortOfOtherWindow.port,
 			token: APP_TOKEN,
 		})
@@ -69,6 +69,7 @@ suite('Takeover on play', () => {
 			() => fs.readFileSync(`/proc/${spider.pid}/cmdline`, 'utf8').includes('spider-server.rb'),
 			'the stand-in app to publish its spider-server.rb cmdline',
 		)
+		await host.spiderReady(sendPort)
 		await vscode.commands.executeCommand('vscode-sonic-pi.startserver')
 		await host.waitUntil(() => runner().serverIsRunning(), 'the window to attach to the app')
 		// The bind failure arrives asynchronously: the window is only deaf once EADDRINUSE landed.
@@ -82,13 +83,18 @@ suite('Takeover on play', () => {
 			.logLines('Sonic Pi Log')
 			.find((line) => line.includes('is showing the run logs'))
 		assert.ok(deafLine, 'the EADDRINUSE deafness is reported in the log channel')
-		assert.match(deafLine, /^(The Sonic Pi app|Another VS Code window|Another program) is showing the run logs\./)
-		assert.ok(!deafLine.includes('Another VS Code window is connected'), 'the old wrong attribution is gone')
+		assert.match(
+			deafLine,
+			/^(The Sonic Pi app|Another VS Code window|Another program) is showing the run logs\./,
+		)
+		assert.ok(
+			!deafLine.includes('Another VS Code window is connected'),
+			'the old wrong attribution is gone',
+		)
 	})
 
 	suiteTeardown(() => {
 		host.killPid(spider?.pid)
-		appCommands?.close()
 		replyPortOfOtherWindow?.close()
 		oldDaemon?.close()
 	})

@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 // Token parsing of the daemon's stdout line. Exit code 0 = all pass.
 const assert = require('assert')
-const {
-	parseDaemonStdout,
-	resolveOscCuesPort,
-} = require('../../out/source-runner/daemonstdout.js')
+const { parseDaemonStdout, resolveOscCuesPort } = require('../../out/source-runner/daemonstdout.js')
 
 const tests = {
 	'parses the 6-value Sonic Pi 5.x line, token is the last value'() {

@@ -6,58 +6,11 @@ const assert = require('assert')
 
 const Module = require('module')
 const { EventEmitter } = require('events')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const oscInstances = []
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		this.sent = []
-		oscInstances.push(this)
-		// The real DatagramPlugin carries a dgram socket that OscSender connects so send
-		// errors surface; the stub mirrors the shape OscSender reads.
-		const events = new Map()
-		this.plugin = {
-			socket: {
-				connect: () => {},
-				on: (name, cb) => {
-					events.set(name, cb)
-				},
-				emit: (name, err) => {
-					const cb = events.get(name)
-					if (cb) cb(err)
-				},
-			},
-		}
-	}
-	fire(address, message) {
-		const callback = this.handlers.get(address)
-		if (!callback) throw new Error(`no handler for ${address}`)
-		callback(message)
-	}
-	sendError(error) {
-		this.plugin.socket.emit('error', error)
-	}
-	open() {}
-	on(address, callback) {
-		if (address === 'error') {
-			this.plugin.socket.on('error', callback)
-			return
-		}
-		this.handlers.set(address, callback)
-		return this.handlers.size
-	}
-	send(message) {
-		this.sent.push(message)
-	}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances)
 
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
@@ -136,7 +89,7 @@ const tests = {
 			'a tracked cell stop must NOT kill the whole session',
 		)
 	},
-	async 'a stop for an untracked cell falls back to stop-all'() {
+	async 'a stop for an untracked cell sends nothing'() {
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -144,11 +97,12 @@ const tests = {
 		main.setupOscReceiver()
 		main.portsInitalizedResolver(fakeOsc())
 
-		main.stopCell(['cell-never-run'])
+		const stopped = main.stopCell(['cell-never-run'])
 		await flush()
-		assert.ok(sentAddresses().includes('/stop-all-jobs'), 'unknown cells keep the whole-session fallback')
+		assert.strictEqual(stopped, false, 'an unknown cell stops nothing')
+		assert.deepStrictEqual(sentAddresses(), [], 'a cell stop never reaches the whole-session stop')
 	},
-	async 'a finished job is removed so its cell stop falls back to stop-all'() {
+	async 'a finished job is removed so its cell stop sends nothing'() {
 		oscInstances.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -160,10 +114,12 @@ const tests = {
 		await flush()
 		runStarted(main, 7, 'cell-a')
 		fakeOsc().fire('/run/ended', { address: '/run/ended', args: [7] })
+		fakeOsc().sent.length = 0
 
-		main.stopCell(['cell-a'])
+		const stopped = main.stopCell(['cell-a'])
 		await flush()
-		assert.ok(sentAddresses().includes('/stop-all-jobs'), 'a dead job cannot be stop-jobbed again')
+		assert.strictEqual(stopped, false, 'a dead job cannot be stop-jobbed again')
+		assert.deepStrictEqual(sentAddresses(), [], 'and it must not take the session down instead')
 	},
 }
 

@@ -4,7 +4,9 @@ const host = require('../harness/host')
 
 async function readExtensionFile(relativePath) {
 	const extension = vscode.extensions.getExtension(host.EXTENSION_ID)
-	const content = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(extension.extensionUri, relativePath))
+	const content = await vscode.workspace.fs.readFile(
+		vscode.Uri.joinPath(extension.extensionUri, relativePath),
+	)
 	return Buffer.from(content).toString('utf8')
 }
 
@@ -43,7 +45,10 @@ suite('Media and docs', () => {
 		const body = Array.isArray(liveLoop.body) ? liveLoop.body.join('\n') : liveLoop.body
 		await editor.insertSnippet(new vscode.SnippetString(body))
 		const inserted = await host.waitUntil(
-			() => (editor.document.getText().includes('live_loop :name do') ? editor.document.getText() : undefined),
+			() =>
+				editor.document.getText().includes('live_loop :name do')
+					? editor.document.getText()
+					: undefined,
 			'the live loop snippet to expand in the editor',
 		)
 		assert.match(inserted, /sleep 1\nend/, 'the whole snippet body lands, not just its first line')

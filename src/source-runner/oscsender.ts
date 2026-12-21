@@ -33,6 +33,7 @@ export class OscSender {
 	private errorHandlers: Array<(error: Error) => void> = []
 
 	private connectReady = false
+	private disposed = false
 	private pending: Array<{ bytes: Buffer; callback?: (error?: Error | null) => void }> = []
 
 	constructor(private port: number) {
@@ -49,6 +50,7 @@ export class OscSender {
 		// Sends are queued until connect completes: before that the socket cannot take
 		// the connected-style send overload and a port-less send would throw.
 		this.socket.connect(port, '127.0.0.1', () => {
+			if (this.disposed) return
 			this.connectReady = true
 			for (const item of this.pending.splice(0)) {
 				this.deliver(item.bytes, item.callback)
@@ -65,6 +67,7 @@ export class OscSender {
 	}
 
 	send(message: OSC.Message) {
+		if (this.disposed) return
 		const bytes = Buffer.from(message.pack())
 		const report = (error?: Error | null) => {
 			if (error) {
@@ -78,5 +81,12 @@ export class OscSender {
 		} else {
 			this.pending.push({ bytes, callback: report })
 		}
+	}
+
+	dispose(): void {
+		if (this.disposed) return
+		this.disposed = true
+		this.pending = []
+		this.socket.close()
 	}
 }
