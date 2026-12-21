@@ -72,8 +72,9 @@ const vscodeStub = {
 		fire(value) {
 			this.emit('event', value)
 		}
-		event() {
-			return { dispose() {} }
+		event(listener) {
+			this.on('event', listener)
+			return { dispose: () => this.off('event', listener) }
 		}
 	},
 	Range: class {},
@@ -118,28 +119,36 @@ const setup = async () => {
 const sent = (address) => fakeOsc().sent.find((m) => m.address === address)
 
 const tests = {
-	async 'setDrive emits /mixer-drive with (token, amp, silent=1)'() {
+	async 'setDrive(1.5) emits /mixer-drive with (token, derived amount, silent=1)'() {
 		const main = await setup()
 		main.setDrive(1.5)
 		await flush()
 		const message = sent('/mixer-drive')
 		assert.ok(message, 'expected a /mixer-drive message')
-		assert.deepStrictEqual(message.args, ['test-uuid', 1.5, 1], 'drive sends token, amp, silent=1')
-		assert.strictEqual(message.types[1], 'f', 'amp must be tagged as float (f), not int (i)')
+		assert.deepStrictEqual(
+			message.args,
+			['test-uuid', 0.646240625180289, 1],
+			'drive sends token, gain-derived amount, silent=1',
+		)
+		assert.strictEqual(message.types[1], 'f', 'drive amount must be tagged as float (f), not int (i)')
 	},
-	async 'setDrive roundtrip exact for 2, 1.5, 4'() {
+	async 'setDrive maps gain 2, 1.5, 4 to the daemon drive amount'() {
 		const main = await setup()
-		for (const amp of [2, 1.5, 4]) {
+		for (const [gain, amount] of [
+			[2, 0.75],
+			[1.5, 0.646240625180289],
+			[4, 1],
+		]) {
 			fakeOsc().sent.length = 0
-			main.setDrive(amp)
+			main.setDrive(gain)
 			await flush()
 			const message = sent('/mixer-drive')
-			assert.ok(message, 'expected a /mixer-drive message for ' + amp)
-			assert.strictEqual(message.args[1], amp, 'amp roundtrip exact for ' + amp)
+			assert.ok(message, 'expected a /mixer-drive message for gain ' + gain)
+			assert.strictEqual(message.args[1], amount, 'derived amount exact for gain ' + gain)
 			assert.strictEqual(
 				message.types[1],
 				'f',
-				'amp must be tagged as float (f), not int (i) for ' + amp,
+				'drive amount must be tagged as float (f), not int (i) for gain ' + gain,
 			)
 		}
 	},
@@ -190,6 +199,7 @@ const tests = {
 			console.log('ok -', name)
 		} catch (error) {
 			failures++
+			process.exitCode = 1
 			console.error('FAIL -', name, '\n ', error.message)
 		}
 	}
