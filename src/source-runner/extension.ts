@@ -809,8 +809,6 @@ const registerRunOnSave = (context: vscode.ExtensionContext) => {
 // Register the editor commands. For now, run, stop and recording. Those should be enough for
 // some initial fun...
 const registerEditorCommands = (context: vscode.ExtensionContext) => {
-	// Register the editor commands. For now, run, stop and recording. Those should be enough for
-	// some initial fun...
 	context.subscriptions.push(
 		registerCommand('vscode-sonic-pi.startserver', () => {
 			main.startServerReported()
