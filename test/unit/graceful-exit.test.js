@@ -48,6 +48,9 @@ class FakeOscSender {
 		const packet = new RealOSC.Message(message.address, ...message.args).pack()
 		this.socket.send(Buffer.from(packet), this.port, '127.0.0.1')
 	}
+	dispose() {
+		this.socket.close()
+	}
 }
 
 const vscodeStub = {
@@ -346,6 +349,27 @@ const tests = {
 		assert.deepStrictEqual(states, ['stopped'], `the first stop state is the only one, got ${states}`)
 		assert.deepStrictEqual(errorsShown, [], 'the mid-shutdown push shows no error')
 		assert.strictEqual(main.serverStarted, false)
+	},
+
+	async 'a restart requested while another is in flight does not boot a second daemon'() {
+		// given a running managed daemon whose boot is counted
+		const main = newMain()
+		await bootedMain(main, { exitOnGraceful: true, token: 4246 })
+		main.serverStarted = true
+		const realBoot = main.startRubyServer
+		let boots = 0
+		main.startRubyServer = async () => {
+			boots++
+			return realBoot()
+		}
+
+		// when a second restart request lands while the first is still awaiting the daemon
+		const first = main.restartServer()
+		const second = main.restartServer()
+		await Promise.all([first, second])
+
+		// then only the in-flight restart sequence booted a fresh daemon
+		assert.strictEqual(boots, 1, 'one in-flight restart sequence boots exactly one daemon')
 	},
 
 	async 'the exited push during a shutdown restart does not fire an error state'() {

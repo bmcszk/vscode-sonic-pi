@@ -588,6 +588,9 @@ export class Main {
 
 	// Kill the current daemon and boot a fresh one, bringing back a dead audio server.
 	async restartServer(): Promise<void> {
+		if (this.restartInProgress) {
+			return
+		}
 		this.logOutput.appendLine('Restarting Sonic Pi server...')
 		this.restartInProgress = true
 		try {
