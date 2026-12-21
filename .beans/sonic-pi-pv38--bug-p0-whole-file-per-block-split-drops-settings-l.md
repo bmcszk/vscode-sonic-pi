@@ -1,0 +1,41 @@
+---
+# sonic-pi-pv38
+title: 'Bug P0: whole-file per-block split drops settings lines - use_bpm 90 plays at 60'
+status: draft
+type: bug
+priority: critical
+created_at: 2026-12-21T13:06:02Z
+updated_at: 2026-12-21T13:06:02Z
+parent: sonic-pi-lvo0
+---
+
+# Bug (P0): whole-file per-block split drops settings lines - use_bpm 90 plays at 60
+
+## Root cause (verified by orchestrator, 2026-11-22, dev4 tip 46c7cb4)
+The wave-3 per-block split (wholeFileBlocks, src/source-runner/run-cells.ts:32-40) filters
+blocks by hasPlayableLine && !isAssignmentOnly, and hasPlayableLine (src/codelenses.ts:156-161)
+excludes SETTING_LINE matches (use_*, set_*!). Master sent the whole document (settings
+included); dev4 sends only playable blocks - so `use_bpm 90` at the top of a file NEVER reaches
+the daemon and the loop plays at the default 60 bpm.
+
+Reproduced locally (node, compiled build): wholeFileBlocks('use_bpm 90\n\nlive_loop :a...')
+returns 1 block starting at line 2 with NO use_bpm line.
+
+User-facing: the exact scenario the user reported for the bpm bug. The wave-3 split made the
+FILE's own tempo binding disappear.
+
+## Fix direction
+Prefix the FIRST block's payload with the file's leading settings lines (or send one settings
+run before the blocks): per-block jobs keep their independence and use_*/set_*! top-level
+settings apply as a whole-document run did on master. Pad counts must keep the first block's
+line numbers file-absolute.
+
+## Acceptance criteria
+- [ ] Red-first unit: the split path carries use_bpm 90 (first block payload or settings preamble) - fails today
+- [ ] Red-first e2e wire: whole-file play of a use_bpm 90 file -> the daemon executes at 90 bpm (/use-bpm push)
+- [ ] Per-block mute/stop behavior unchanged (e2e mute-per-loop stays green)
+- [ ] npm test + integration + e2e wire battery green; budgets; zero suppressions
+
+## Skills for coder
+- /home/blaze/.agents/skills/coding-rules/SKILL.md - general coding rules
+- /home/blaze/.agents/skills/typescript/SKILL.md - TS feel
