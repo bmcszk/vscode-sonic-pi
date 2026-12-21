@@ -7,6 +7,8 @@ import { ensureLspClient, onLspClientReady } from './shared-client'
 // shapes. Completions stay client-side (static Sonic Pi builtin lists win) - no completion
 // provider is registered here.
 
+type LspMarkdown = vscode.MarkdownString & { language?: string }
+
 export const toVscodeHover = (
 	result: {
 		contents:
@@ -19,8 +21,8 @@ export const toVscodeHover = (
 	const raw = result.contents
 	const items = (Array.isArray(raw) ? raw : [raw]).map((item) => {
 		if (typeof item === 'string') return new vscode.MarkdownString(item)
-		const markdown = new vscode.MarkdownString(item.value)
-		if (item.language) return { ...markdown, language: item.language, value: item.value }
+		const markdown: LspMarkdown = new vscode.MarkdownString(item.value)
+		if (item.language) markdown.language = item.language
 		return markdown
 	})
 	return new vscode.Hover(items)

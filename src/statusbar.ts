@@ -79,6 +79,11 @@ export class SonicPiStatusBar {
 		if (state !== 'running') {
 			this.deafItem.hide()
 			this.mixerItem.hide()
+			this.linkItem.hide()
+			this.linkItem.tooltip = undefined
+			this.linkBpm = undefined
+			this.sessionBpm = undefined
+			this.linkPeers = undefined
 		}
 		if (state === 'running') {
 			this.bridge.sendVersionRequest()

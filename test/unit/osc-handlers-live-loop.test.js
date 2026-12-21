@@ -179,6 +179,21 @@ const tests = {
 		)
 	},
 
+	'a scope-ended from the old job does not remove the re-registered loop'() {
+		const main = startedMain()
+		fakeOsc().fire('/live_loop/scope', { address: '/live_loop/scope', args: [1, 'drums', 'a', 2, 0] })
+		fakeOsc().fire('/live_loop/scope', { address: '/live_loop/scope', args: [2, 'drums', 'a', 2, 0] })
+		fakeOsc().fire('/live_loop/scope-ended', {
+			address: '/live_loop/scope-ended',
+			args: [1, 'drums'],
+		})
+		assert.deepStrictEqual(
+			main.liveLoopScope.list().map((entry) => [entry.name, entry.jobid]),
+			[['drums', 2]],
+			'the old job end push must leave the replacement entry alive',
+		)
+	},
+
 	'a push without a usable name leaves the store untouched'() {
 		// given
 		const main = startedMain()

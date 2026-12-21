@@ -96,7 +96,9 @@ export async function showDocsBrowser(playPreview?: (entry: DocsEntry) => boolea
 	if (!picked) return
 
 	if (playPreview && (await picksPreviewStep(picked.entry))) {
-		playPreview(picked.entry)
+		if (!playPreview(picked.entry)) {
+			void vscode.window.showInformationMessage('Preview needs a running Sonic Pi server')
+		}
 		return
 	}
 	await showDocsEntry(picked.entry)

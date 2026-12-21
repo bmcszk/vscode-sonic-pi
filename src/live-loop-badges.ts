@@ -64,6 +64,7 @@ export class LiveLoopBadgeDecorator {
 	private readonly store: LiveLoopScopeStore
 	private readonly visibleEditors: () => readonly BadgeEditor[]
 	private readonly decorationType: vscode.TextEditorDecorationType
+	private readonly textChangeSubscription: vscode.Disposable
 
 	constructor(deps: LiveLoopBadgeDecoratorDeps) {
 		this.store = deps.store
@@ -71,6 +72,7 @@ export class LiveLoopBadgeDecorator {
 		this.decorationType = vscode.window.createTextEditorDecorationType({
 			before: { contentText: '', color: BADGE_COLOR, margin: '0 0.5em 0 0' },
 		})
+		this.textChangeSubscription = vscode.workspace.onDidChangeTextDocument(() => this.refresh())
 	}
 
 	refresh(): void {
@@ -87,6 +89,7 @@ export class LiveLoopBadgeDecorator {
 	}
 
 	dispose(): void {
+		this.textChangeSubscription.dispose()
 		this.clearAll()
 		this.decorationType.dispose()
 	}
@@ -96,11 +99,18 @@ export class LiveLoopBadgeDecorator {
 			editor.setDecorations(this.decorationType, [])
 			return
 		}
-		const badges = badgeDecorations(this.store, editor.document.getText())
+		const text = editor.document.getText()
+		const lines = text.split('\n')
+		const badges = badgeDecorations(this.store, text)
 		editor.setDecorations(
 			this.decorationType,
 			badges.map((badge) => ({
-				range: new vscode.Range(badge.line - 1, 0, badge.line - 1, 0),
+				range: new vscode.Range(
+					badge.line - 1,
+					0,
+					badge.line - 1,
+					lines[badge.line - 1]?.length ?? 0,
+				),
 				renderOptions: { before: { contentText: badge.text } },
 			})),
 		)

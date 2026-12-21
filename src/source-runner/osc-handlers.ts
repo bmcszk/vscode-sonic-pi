@@ -290,7 +290,7 @@ const registerLiveLoopScopeHandlers = (host: OscHandlerHost, osc: OSC): void => 
 		const jobid = Number(message.args[0])
 		const name = message.args[1]
 		if (typeof name !== 'string' || !name) return
-		host.liveLoopScope.end(name)
+		host.liveLoopScope.end(name, jobid)
 		host.onLiveLoopScopeEnded.fire({ jobid, name })
 	})
 }

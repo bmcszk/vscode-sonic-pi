@@ -308,6 +308,52 @@ const tests = {
 		assert.deepStrictEqual(sent, ['reopen'])
 	},
 
+	async 'switch flow: no warning when nothing is running'() {
+		let warned = false
+		const sent = []
+		await runDevicePicker(
+			{
+				requestAudioDevices: () => {},
+				switchAudioDevice: (key) => sent.push(key),
+				reopenAudioDevice: () => {},
+			},
+			[{ kind: 'output', names: ['Dock Audio'] }],
+			{
+				showQuickPick: async (items) => items.find((i) => i.action === 'switch'),
+				showWarningMessage: async () => {
+					warned = true
+					return undefined
+				},
+				isRunning: () => false,
+			},
+		)
+		assert.strictEqual(warned, false, 'a stopped session gets no restart warning')
+		assert.deepStrictEqual(sent, ['Dock Audio'])
+	},
+
+	async 'reopen entry: no warning when nothing is running'() {
+		let warned = false
+		const sent = []
+		await runDevicePicker(
+			{
+				requestAudioDevices: () => {},
+				switchAudioDevice: () => {},
+				reopenAudioDevice: () => sent.push('reopen'),
+			},
+			[{ kind: 'output', names: ['Dock Audio'] }],
+			{
+				showQuickPick: async (items) => items.find((i) => i.action === 'reopen'),
+				showWarningMessage: async () => {
+					warned = true
+					return undefined
+				},
+				isRunning: () => false,
+			},
+		)
+		assert.strictEqual(warned, false, 'reopening with nothing playing needs no restart warning')
+		assert.deepStrictEqual(sent, ['reopen'])
+	},
+
 	async 'reopen entry: cancelled confirm sends nothing'() {
 		vscodeStub.window.showWarningMessage = async () => undefined
 		const sent = []

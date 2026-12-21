@@ -27,6 +27,7 @@ export type DevicePrompt = {
 		options?: vscode.QuickPickOptions,
 	) => Thenable<DeviceQuickPickItem | undefined>
 	showWarningMessage: (message: string, ...items: string[]) => Thenable<string | undefined>
+	isRunning?: () => boolean
 }
 
 const SECTION_LABELS: Record<DeviceNames['kind'], string> = {
@@ -71,9 +72,14 @@ export const runDevicePicker = async (
 	if (!picked) {
 		return
 	}
-	const answer = await prompt.showWarningMessage(RUNNING_CODE_CONFIRM.message, RUNNING_CODE_CONFIRM.confirm)
-	if (answer !== RUNNING_CODE_CONFIRM.confirm) {
-		return
+	if (prompt.isRunning?.() ?? true) {
+		const answer = await prompt.showWarningMessage(
+			RUNNING_CODE_CONFIRM.message,
+			RUNNING_CODE_CONFIRM.confirm,
+		)
+		if (answer !== RUNNING_CODE_CONFIRM.confirm) {
+			return
+		}
 	}
 	if (picked.action === 'switch') {
 		bridge.switchAudioDevice(picked.deviceName!)

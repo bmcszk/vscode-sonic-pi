@@ -56,6 +56,8 @@ FakeOsc.Message = class {
 }
 FakeOsc.DatagramPlugin = class {}
 
+const infoMessages = []
+
 const vscodeStub = {
 	QuickPickItemKind: { Separator: -1, Default: 0 },
 	EventEmitter: class extends EventEmitter {
@@ -74,6 +76,9 @@ const vscodeStub = {
 		createTextEditorDecorationType: () => ({}),
 		showErrorMessage: async () => undefined,
 		showWarningMessage: async () => undefined,
+		showInformationMessage: async (message) => {
+			infoMessages.push(message)
+		},
 		onDidChangeVisibleTextEditors() {},
 	},
 	workspace: {
@@ -191,6 +196,7 @@ const tests = {
 	async 'a daemon that reported no ports still offers the refresh entry'() {
 		// given no pushes at all
 		const main = startedMain()
+		infoMessages.length = 0
 		// when the picker opens
 		const items = []
 		await runMidiPortPicker(main, {
@@ -199,10 +205,15 @@ const tests = {
 				return undefined
 			},
 		})
-		// then the only entry is the re-enumeration
+		// then the only entry is the re-enumeration and the empty list is stated
 		assert.deepStrictEqual(
 			items.filter((item) => item.kind !== SEPARATOR).map((item) => item.action),
 			[REFRESH_ACTION],
+		)
+		assert.deepStrictEqual(
+			infoMessages,
+			['No MIDI devices reported - use Refresh to re-enumerate'],
+			'the empty device list is stated, not silent',
 		)
 	},
 
@@ -227,6 +238,7 @@ const tests = {
 
 	async 'a daemon that reported no gamepads opens no picker at all'() {
 		const main = startedMain()
+		infoMessages.length = 0
 		let opened = false
 		await runGamepadPicker(main, {
 			showQuickPick: async () => {
@@ -236,6 +248,7 @@ const tests = {
 		})
 		assert.strictEqual(opened, false)
 		assert.deepStrictEqual(sent(), [])
+		assert.deepStrictEqual(infoMessages, ['No gamepads reported'], 'the empty gamepad list is stated')
 	},
 }
 

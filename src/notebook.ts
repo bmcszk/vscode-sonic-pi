@@ -146,6 +146,15 @@ export class RunResolvers {
 		return sent
 	}
 
+	// Cells whose runs the daemon has actually started; a pending run has no job to stop.
+	liveCells(): string[] {
+		const cells = new Set<string>()
+		for (const entry of this.sent.values()) {
+			for (const cell of entry.cells ?? []) cells.add(cell)
+		}
+		return [...cells]
+	}
+
 	// Returns the resolvers of the runs that were in flight, which the caller must settle.
 	clear(): { resolve: () => void }[] {
 		const abandoned = [...this.pending, ...this.sent.values()]
@@ -224,13 +233,18 @@ export class NotebookController {
 		// the user sees 'stopped' while audio continues (user report: stopped a section,
 		// sound + highlights persisted). Daemon semantics have no per-cell stop: stopping
 		// one cell stops the whole session's jobs (same as the Sonic Pi app's Stop).
-		this.controller.interruptHandler = () => {
+		this.controller.interruptHandler = (notebook) => {
+			const notebookWorkingCopy = this.workingCopies.get(getKey(notebook))
+			if (!notebookWorkingCopy) {
+				stopAllScripts()
+				return
+			}
+			const liveCells = new Set(this.executions.liveCells())
 			const interruptedKeys: string[] = []
-			for (const notebookWorkingCopy of this.workingCopies.values()) {
-				for (const [key, entry] of notebookWorkingCopy.executionHistory.entries()) {
-					endExecution(entry, 'cell interrupt')
-					interruptedKeys.push(key)
-				}
+			for (const [key, entry] of notebookWorkingCopy.executionHistory.entries()) {
+				if (!liveCells.has(key)) continue
+				endExecution(entry, 'cell interrupt')
+				interruptedKeys.push(key)
 			}
 			// Per-run stop: only the interrupted cells' jobs die; other runs keep playing.
 			// The daemon job ids come from /run/started pushes keyed by the workspace we sent.
@@ -250,18 +264,18 @@ export class NotebookController {
 	}
 
 	stopNotebook(cellUri: string) {
-		for (const notebookWorkingCopy of this.workingCopies.values()) {
-			const cellWorkingCopy = notebookWorkingCopy.executionHistory.get(cellUri)
-			if (cellWorkingCopy) {
-				for (const entry of notebookWorkingCopy.executionHistory.values()) {
-					endExecution(entry, 'stopNotebook')
-				}
-				stopCellByKeys([...notebookWorkingCopy.executionHistory.keys()])
-			} else {
-				stopAllScripts()
-			}
-			notebookWorkingCopy.executionHistory.clear()
+		const notebookWorkingCopy = [...this.workingCopies.values()].find((copy) =>
+			copy.executionHistory.has(cellUri),
+		)
+		if (!notebookWorkingCopy) {
+			stopAllScripts()
+			return
 		}
+		for (const entry of notebookWorkingCopy.executionHistory.values()) {
+			endExecution(entry, 'stopNotebook')
+		}
+		stopCellByKeys([...notebookWorkingCopy.executionHistory.keys()])
+		notebookWorkingCopy.executionHistory.clear()
 	}
 
 	async playCellFromURI(cellUri: string) {

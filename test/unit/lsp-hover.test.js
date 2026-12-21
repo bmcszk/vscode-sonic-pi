@@ -162,6 +162,23 @@ const tests = {
 		assert.strictEqual(hover.contents[0].language, 'ruby')
 	},
 
+	async 'language contents keep the MarkdownString prototype as well as value and language'() {
+		const { LspHoverController } = require('../../out/lsp/hover.js')
+		const client = makeClient(() => ({ contents: { value: 'x = 1', language: 'ruby' } }))
+		const controller = new LspHoverController(client)
+		const hover = await controller.provideHover(
+			makeDocument('/tmp/b2.pi', 'x = 1\n'),
+			new FakePosition(0, 0),
+			undefined,
+		)
+		assert.ok(
+			hover.contents[0] instanceof FakeMarkdownString,
+			'the language branch must not drop the MarkdownString prototype',
+		)
+		assert.strictEqual(hover.contents[0].value, 'x = 1')
+		assert.strictEqual(hover.contents[0].language, 'ruby')
+	},
+
 	async 'hover on plain ruby with a markedstring array maps each element'() {
 		const { LspHoverController } = require('../../out/lsp/hover.js')
 		const client = makeClient(() => ({

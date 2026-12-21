@@ -198,6 +198,22 @@ const tests = {
 		})
 	},
 
+	'a preview whose server stopped between picker steps says it needs a running server'() {
+		// given the picker offers Preview for the fx but the server is no longer running
+		vscodeCalls.infoMessages = []
+		vscodeCalls.openedDocs = []
+		vscodeStub.window.showQuickPick = async (items) => {
+			if (items[0].step === undefined) return items.find((item) => item.label === SLICER)
+			return items.find((item) => item.step === 'preview')
+		}
+		// when the preview player reports the server is not running
+		return showDocsBrowser(() => false).then(() => {
+			// then the user is told why no sound played instead of a silent no-op
+			assert.deepStrictEqual(vscodeCalls.infoMessages, ['Preview needs a running Sonic Pi server'])
+			assert.deepStrictEqual(vscodeCalls.openedDocs, [], 'a failed preview does not open the docs editor')
+		})
+	},
+
 	'a command entry skips the second step: it has no sound to preview'() {
 		// given a picker that picks a command entry
 		vscodeCalls.openedDocs = []

@@ -359,6 +359,7 @@ export const showAudioDevicePicker = async () => {
 		await runDevicePicker(main, received, {
 			showQuickPick: vscode.window.showQuickPick,
 			showWarningMessage: vscode.window.showWarningMessage,
+			isRunning: () => main.liveJobs.size > 0,
 		})
 	} finally {
 		subscription.dispose()
@@ -378,6 +379,7 @@ export const confirmThenReopenAudioDevice = async () => {
 		{
 			showQuickPick: async (items) => items.find((i) => i.action === 'reopen'),
 			showWarningMessage: vscode.window.showWarningMessage,
+			isRunning: () => main.liveJobs.size > 0,
 		},
 	)
 }
