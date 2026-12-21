@@ -115,7 +115,7 @@ const tests = {
 		// given a started window whose ports sender is connected
 		const main = startedMain()
 		main.guiUuid = 'test-uuid'
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 		const started = []
 		main.onWorkspaceStarted.event((push) => started.push(push))
 		// when the daemon announces a run sent under a block's cell key

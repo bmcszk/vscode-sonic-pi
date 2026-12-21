@@ -149,7 +149,7 @@ const newMain = () => {
 	const main = new Main()
 	mains.push(main)
 	main.daemonProcess = undefined
-	main.portsInitalized = new Promise((r) => (main.portsInitalizedResolver = r))
+	main.portsInitialized = new Promise((r) => (main.portsInitializedResolver = r))
 	return main
 }
 

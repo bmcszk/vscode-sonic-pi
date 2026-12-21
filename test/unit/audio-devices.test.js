@@ -81,7 +81,7 @@ const tests = {
 		main.setupOscReceiver()
 		// Spider run-code traffic resolves to a sender on the server send-to-gui port.
 		const spiderSender = new FakeOscSender(51236)
-		main.portsInitalizedResolver(spiderSender)
+		main.portsInitializedResolver(spiderSender)
 		main.startKeepAlive()
 		const keepalive = keepaliveSender()
 

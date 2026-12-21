@@ -60,7 +60,7 @@ function liveMain() {
 	main.serverStarted = true
 	main.guiUuid = 'test-uuid'
 	main.setupOscReceiver()
-	main.portsInitalizedResolver(oscInstances[oscInstances.length - 1])
+	main.portsInitializedResolver(oscInstances[oscInstances.length - 1])
 	return main
 }
 

@@ -65,7 +65,7 @@ const tests = {
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
 		// Resolve the ports sender so sendOsc actually delivers to the fake osc.
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		// Two cells play in one joined run under workspace 'cell-a|cell-b'.
 		main.runCode('play :c1', 0, ['cell-a', 'cell-b'])
@@ -95,7 +95,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		const stopped = main.stopCell(['cell-never-run'])
 		await flush()
@@ -108,7 +108,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		main.runCode('play :c1', 0, ['cell-a'])
 		await flush()
