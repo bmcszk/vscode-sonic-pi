@@ -774,7 +774,7 @@ export class Main {
 			this.pendingRunCells = blocks.map((block) => block.cellKey)
 			if (replaceSession && this.config.runReplacesSession()) this.stopAllJobs()
 			for (const block of blocks) {
-				this.runCode(block.paddedCode, block.line, [block.cellKey], {
+				this.runCode(block.paddedCode, 0, [block.cellKey], {
 					replaceSession: false,
 					silent: opts.silent,
 				})

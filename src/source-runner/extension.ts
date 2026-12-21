@@ -399,7 +399,7 @@ const runFileCode = (code: string) => {
 		const cellKey = cellKeyFor(block.line, block.text)
 		// Pad with comment lines so the daemon reports file-absolute line numbers for this block
 		const paddedCode = '#\n'.repeat(block.line) + block.text
-		main.runCode(paddedCode, block.line, [cellKey])
+		main.runCode(paddedCode, 0, [cellKey])
 	}
 }
 
