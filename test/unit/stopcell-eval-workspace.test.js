@@ -61,7 +61,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		const cellKeyA = cellKeyFor(0, BLOCK_A)
 		fakeOsc().fire('/run/started', {
@@ -93,7 +93,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
 		await flush()
@@ -127,7 +127,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
 		await flush()
@@ -153,7 +153,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		const cellKeyA = cellKeyFor(0, BLOCK_A)
 		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, cellKeyA] })
@@ -176,7 +176,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		// given a whole-file send whose blocks captured their cell keys
 		main.runCode(`${BLOCK_A}\n\n${BLOCK_B}`)
@@ -201,7 +201,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		// given the daemon names a job under 'eval' before any whole-file send captured keys
 		fakeOsc().fire('/run/started', { address: '/run/started', args: [1, 'eval'] })
@@ -222,7 +222,7 @@ const tests = {
 		main.serverStarted = true
 		main.guiUuid = 'test-uuid'
 		main.setupOscReceiver()
-		main.portsInitalizedResolver(fakeOsc())
+		main.portsInitializedResolver(fakeOsc())
 
 		// when the mute click names that unknown cell
 		const stopped = main.stopCell(['file://99:nonexistent'])

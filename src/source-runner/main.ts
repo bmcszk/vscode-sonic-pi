@@ -98,8 +98,8 @@ export class Main {
 	daemonPort!: number
 	guiListenToServerPort!: number
 	serverOscCuesPort!: number
-	portsInitalized: Promise<OscSender>
-	portsInitalizedResolver!: (sender: OscSender) => void
+	portsInitialized: Promise<OscSender>
+	portsInitializedResolver!: (sender: OscSender) => void
 	private sendQueueSender: OscSender | undefined
 	private oscReceiver: OSC | undefined
 	keepAliveTimer: ReturnType<typeof setInterval> | undefined
@@ -177,7 +177,7 @@ export class Main {
 	})
 	constructor() {
 		this.initializePaths()
-		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		this.portsInitialized = new Promise((r) => (this.portsInitializedResolver = r))
 
 		this.initializeOutputChannels()
 		this.registerAutoLaunchWatchers()
@@ -681,7 +681,7 @@ export class Main {
 	}
 
 	sendOsc(message: OSC.Message) {
-		void this.portsInitalized.then((sender) => {
+		void this.portsInitialized.then((sender) => {
 			sender.send(message)
 		})
 	}
@@ -689,13 +689,13 @@ export class Main {
 	private armSendQueue(port: number) {
 		this.sendQueueSender?.dispose()
 		this.sendQueueSender = new OscSender(port)
-		this.portsInitalizedResolver(this.sendQueueSender)
+		this.portsInitializedResolver(this.sendQueueSender)
 	}
 
 	private resetSendQueue() {
 		const previous = this.sendQueueSender
 		this.sendQueueSender = undefined
-		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		this.portsInitialized = new Promise((r) => (this.portsInitializedResolver = r))
 		if (previous) queueMicrotask(() => previous.dispose())
 	}
 

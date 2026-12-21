@@ -125,7 +125,7 @@ const activatedRunner = () => {
 	main.serverStarted = true
 	main.guiUuid = TOKEN
 	main.setupOscReceiver()
-	main.portsInitalizedResolver(oscInstances[oscInstances.length - 1])
+	main.portsInitializedResolver(oscInstances[oscInstances.length - 1])
 	runner.setMainForTest(main)
 	return main
 }
