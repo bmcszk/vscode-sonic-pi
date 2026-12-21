@@ -101,6 +101,10 @@ const tests = {
 		assert.ok(filterDocsEntries('synths').length > 0)
 		assert.ok(filterDocsEntries('synths').every((entry) => entry.kind === 'synth'))
 		assert.ok(filterDocsEntries('fx').every((entry) => entry.kind === 'fx'))
+		assert.ok(
+			filterDocsEntries('s').some((entry) => entry.kind !== 'synth'),
+			"'s' matches names/descriptions, not only synths",
+		)
 	},
 
 	'search matches description text, not just names'() {

@@ -52,11 +52,7 @@ const sentAddresses = () => oscInstances[oscInstances.length - 1].sent.map((m) =
 const sentRuns = () => oscInstances[oscInstances.length - 1].sent.filter((m) => m.address === '/run-code')
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10))
 
-const {
-	documentCanAutoRunOnSave,
-	shouldAutoRunOnSave,
-	runDocumentWholeFileOnSave,
-} = require('../../out/source-runner/run-on-save.js')
+const { shouldAutoRunOnSave } = require('../../out/source-runner/run-on-save.js')
 
 function liveMain() {
 	oscInstances.length = 0
@@ -147,15 +143,29 @@ const tests = {
 	},
 
 	'non sonic-pi documents are never auto-run'() {
-		// given / when / then
-		assert.strictEqual(documentCanAutoRunOnSave({ languageId: 'markdown', getText: () => '# hi' }), false)
+		// given a sender that records any whole-file run
+		const sent = []
+		const main = { runCode: (code) => sent.push(code) }
+
+		// when / then
 		assert.strictEqual(
-			documentCanAutoRunOnSave({ languageId: 'sonic-pi', getText: () => 'play :c4' }),
+			shouldAutoRunOnSave(
+				{ enabled: true, document: { languageId: 'markdown', getText: () => '# hi' } },
+				main,
+			),
+			false,
+		)
+		assert.strictEqual(
+			shouldAutoRunOnSave(
+				{ enabled: true, document: { languageId: 'sonic-pi', getText: () => 'play :c4' } },
+				main,
+			),
 			true,
 		)
+		assert.deepStrictEqual(sent, ['play :c4'], 'only the sonic-pi document reaches the sender')
 	},
 
-	async 'runDocumentWholeFileOnSave refuses a notebook cell document'() {
+	async 'a notebook cell document is refused at the sender, not only at the caller'() {
 		// given
 		const main = liveMain()
 		const cellUri = {
@@ -164,10 +174,10 @@ const tests = {
 		}
 
 		// when
-		const sent = runDocumentWholeFileOnSave(main, {
-			...document('sonic-pi', 'play :c4'),
-			uri: cellUri,
-		})
+		const sent = shouldAutoRunOnSave(
+			{ enabled: true, document: { ...document('sonic-pi', 'play :c4'), uri: cellUri } },
+			main,
+		)
 		await flush()
 
 		// then

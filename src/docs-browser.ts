@@ -37,7 +37,7 @@ export function filterDocsEntries(query: string): DocsEntry[] {
 	// A category word ("synth(s)", "fx", "sample(s)", "command(s)") selects that kind
 	// alone; anything else matches names and description text.
 	const kinds = ['synth', 'fx', 'sample', 'command']
-	const category = kinds.find((kind) => kind.startsWith(q.replace(/s$/, '')) || q === kind + 's')
+	const category = kinds.find((kind) => q === kind || q === kind + 's')
 	if (category) {
 		return allDocsEntries.filter((entry) => entry.kind === category)
 	}

@@ -15,6 +15,14 @@ export interface LspClientOptions {
 	onReady?: () => void
 }
 
+type ResolvedLspClientOptions = LspClientOptions & {
+	respawnBackoffMs: number
+	maxRespawns: number
+	killGraceMs: number
+}
+
+// A non-nil BUNDLE_GEMFILE skips ruby-lsp's Bundler project setup; a dummy path keeps it on the
+// globally installed gems, never a project bundle.
 const DUMMY_BUNDLE_GEMFILE = 'vscode-sonic-pi-dummy-Gemfile'
 
 const executableExists = (candidate: string): boolean => {
@@ -62,8 +70,6 @@ interface InitializeResult {
 }
 
 const encodeMessage = (message: JsonRpcMessage): string => {
-	// LSP base protocol: every message is prefixed with an ASCII header block ending in
-	// \r\n\r\n; the body length is in BYTES, not characters.
 	const body = JSON.stringify(message)
 	return `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
 }
@@ -92,10 +98,7 @@ export class LspClient {
 	isAvailable = true
 	readonly disposed: Promise<void>
 
-	private readonly options: Required<
-		Omit<LspClientOptions, 'serverPath' | 'workspaceFolderUri' | 'onSpawn' | 'onReady'>
-	> &
-		LspClientOptions
+	private readonly options: ResolvedLspClientOptions
 	private server: ChildProcess | undefined
 	private killTimer: ReturnType<typeof setTimeout> | undefined
 	private resolveDisposed: (() => void) | undefined

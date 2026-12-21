@@ -272,14 +272,11 @@ suite('Editor controls', () => {
 			// /run-code. The extension receives the push asynchronously: wait until ITS map has
 			// the entry, or the mute races ahead and falls back to stop-all.
 			const runnerForJobs = host.extensionModule('source-runner/extension.js')
-			await host.waitUntil(
-				() =>
-					runnerForJobs
-						.liveRunsForTest()
-						.hasCellKey('file://0:live_loop :drums do\n  play :c4\nend'),
-				'the extension to track the run',
-			)
 			const cellKey = codeLensModule.cellKeyFor(0, 'live_loop :drums do\n  play :c4\nend')
+			await host.waitUntil(() => {
+				const liveRuns = runnerForJobs.liveRunsForTest()
+				return [...liveRuns.keys()].some((jobId) => liveRuns.get(jobId)?.includes(cellKey))
+			}, 'the extension to track the run')
 
 			const muteMark = host.mark()
 			await vscode.commands.executeCommand(MUTE, ...muteLens.command.arguments)

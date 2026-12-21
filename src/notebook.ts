@@ -112,8 +112,8 @@ type NotebookWorkingCopy = {
 	notebook: vscode.NotebookDocument
 }
 
-const getKey = (thing: vscode.NotebookCell | vscode.NotebookDocument) =>
-	((thing as vscode.NotebookDocument).uri ?? (thing as vscode.NotebookCell).document.uri).toString()
+const uriKeyOf = (source: vscode.NotebookCell | vscode.NotebookDocument) =>
+	((source as vscode.NotebookDocument).uri ?? (source as vscode.NotebookCell).document.uri).toString()
 
 // Maps the daemon's job ids to the resolver that settles one of our run promises. The daemon
 // numbers jobs from 0 in every daemon generation, so an id only means something within the
@@ -234,7 +234,7 @@ export class NotebookController {
 		// sound + highlights persisted). Daemon semantics have no per-cell stop: stopping
 		// one cell stops the whole session's jobs (same as the Sonic Pi app's Stop).
 		this.controller.interruptHandler = (notebook) => {
-			const notebookWorkingCopy = this.workingCopies.get(getKey(notebook))
+			const notebookWorkingCopy = this.workingCopies.get(uriKeyOf(notebook))
 			if (!notebookWorkingCopy) {
 				stopAllScripts()
 				return
@@ -319,7 +319,7 @@ export class NotebookController {
 	}
 
 	private async handler(cells: vscode.NotebookCell[], notebook: vscode.NotebookDocument): Promise<void> {
-		const workingCopy: NotebookWorkingCopy = this.workingCopies.get(getKey(notebook)) ?? {
+		const workingCopy: NotebookWorkingCopy = this.workingCopies.get(uriKeyOf(notebook)) ?? {
 			executionHistory: new Map<string, CellWorkingCopy>(),
 			notebook,
 		}
@@ -371,12 +371,12 @@ export class NotebookController {
 	}
 
 	private queueCell(notebook: vscode.NotebookDocument, cell: vscode.NotebookCell): CellWorkingCopy {
-		const workingCopy: NotebookWorkingCopy = this.workingCopies.get(getKey(notebook)) ?? {
+		const workingCopy: NotebookWorkingCopy = this.workingCopies.get(uriKeyOf(notebook)) ?? {
 			executionHistory: new Map<string, CellWorkingCopy>(),
 			notebook,
 		}
 
-		const existingRun = workingCopy.executionHistory.get(getKey(cell))
+		const existingRun = workingCopy.executionHistory.get(uriKeyOf(cell))
 		if (existingRun) {
 			endExecution(existingRun, 'queue found existing')
 		}
@@ -391,14 +391,12 @@ export class NotebookController {
 			hasEnded: false,
 		}
 
-		workingCopy.executionHistory.set(getKey(cell), cellWorkingCopy)
+		workingCopy.executionHistory.set(uriKeyOf(cell), cellWorkingCopy)
 
 		execution.token.onCancellationRequested(async () => {
-			// TODO.. with this endExecution call, the execution end too early (the loop hasn't finished yet),
-			// without it the execution ends too late (lots of time between the music stopping and the completion event)
 			endExecution(cellWorkingCopy, 'cancellation requested')
 			const cancellation = this.runScript(silenceScript(scriptAsRun), true)
-			workingCopy.executionHistory.delete(getKey(cell))
+			workingCopy.executionHistory.delete(uriKeyOf(cell))
 			this.pendingCancellations.add(cancellation)
 			await cancellation
 			this.pendingCancellations.delete(cancellation)
@@ -411,7 +409,7 @@ export class NotebookController {
 		notebook: vscode.NotebookDocument,
 		playedCells?: vscode.NotebookCell[],
 	): Promise<void> {
-		const workingCopy: NotebookWorkingCopy = this.workingCopies.get(getKey(notebook)) ?? {
+		const workingCopy: NotebookWorkingCopy = this.workingCopies.get(uriKeyOf(notebook)) ?? {
 			executionHistory: new Map<string, CellWorkingCopy>(),
 			notebook,
 		}
@@ -423,8 +421,8 @@ export class NotebookController {
 			// Per-cell semantics: the played cell runs alone. Its define'd functions live on
 			// in the daemon across runs, so earlier setup cells don't need replaying. The
 			// whole-song join stays available as a setting for notebook-as-one-instrument.
-			const playedKeys = new Set(playedCells.map((cell) => getKey(cell)))
-			playable = cells.filter((cell) => playedKeys.has(getKey(cell)))
+			const playedKeys = new Set(playedCells.map((cell) => uriKeyOf(cell)))
+			playable = cells.filter((cell) => playedKeys.has(uriKeyOf(cell)))
 		}
 
 		if (process.env.NB_DEBUG)
@@ -432,16 +430,16 @@ export class NotebookController {
 				'DEBUG playable',
 				playable.length,
 				'cells:',
-				cells.map((c) => getKey(c)),
+				cells.map((c) => uriKeyOf(c)),
 				'played:',
-				playedCells && [...new Set(playedCells.map((c) => getKey(c)))],
+				playedCells && [...new Set(playedCells.map((c) => uriKeyOf(c)))],
 				'whole:',
 				notebookRunsWholeSong(),
 			)
 		const scriptToPlay: ExecutedCell[] = playable
 			.map((cell) => ({
-				cellKey: getKey(cell),
-				content: workingCopy.executionHistory.get(getKey(cell))?.content,
+				cellKey: uriKeyOf(cell),
+				content: workingCopy.executionHistory.get(uriKeyOf(cell))?.content,
 			}))
 			.filter((cell): cell is ExecutedCell => cell.content !== undefined)
 
@@ -469,15 +467,17 @@ export class NotebookController {
 	// Mute the cell's playing jobs and remember its last-run content; unmute re-runs that
 	// content on the same cell key so the other loops of the notebook keep playing.
 	muteCell(cell: vscode.NotebookCell): void {
-		const cellKey = getKey(cell)
-		const content = this.workingCopies.get(getKey(cell.notebook))?.executionHistory.get(cellKey)?.content
+		const cellKey = uriKeyOf(cell)
+		const content = this.workingCopies
+			.get(uriKeyOf(cell.notebook))
+			?.executionHistory.get(cellKey)?.content
 		if (content !== undefined) {
 			muteCellByKeys([cellKey], content)
 		}
 	}
 
 	unmuteCell(cell: vscode.NotebookCell): void {
-		unmuteCellByKeys([getKey(cell)])
+		unmuteCellByKeys([uriKeyOf(cell)])
 	}
 }
 

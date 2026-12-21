@@ -37,10 +37,6 @@ export class MuteRegistry {
 		this.entries.clear()
 	}
 
-	size(): number {
-		return this.entries.size
-	}
-
 	// Map insertion order is the mute order; evict from the front once past the cap.
 	private enforceCap(): void {
 		while (this.entries.size > MUTE_REGISTRY_CAP) {

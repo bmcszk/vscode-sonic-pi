@@ -24,7 +24,3 @@ export const formatTempoLabel = (data: TempoData): string | undefined => {
 
 	return parts.length > 0 ? parts.join(' · ') : undefined
 }
-
-// The setLinkBpm input box opens at the tempo already on screen, so Enter is never an error on
-// an empty field. A session that reported no tempo leaves it genuinely empty.
-export const linkBpmInputValue = (bpm?: number): string => (bpm === undefined ? '' : String(bpm))

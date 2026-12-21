@@ -33,7 +33,7 @@ export class CellFlashStatusBarProvider implements vscode.NotebookCellStatusBarI
 		this.onDidChangeCellStatusBarItems = this.changed.event
 	}
 
-	noteFlash(cellKey: string): void {
+	noteFlashAndRefresh(cellKey: string): void {
 		this.playingCells.noteFlash(cellKey)
 		this.scheduleRefresh(REFRESH_DEBOUNCE_MS)
 	}

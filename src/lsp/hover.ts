@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import type { LspClientLike } from './diagnostics'
+import { type LspClientLike, NullLspClient } from './diagnostics'
 import { ensureLspClient, onLspClientReady } from './shared-client'
 
 // Ruby LSP hover/definition pass-through: the editor providers forward textDocument/hover
@@ -105,15 +105,6 @@ export class LspHoverController {
 			return undefined
 		}
 	}
-}
-
-// A no-op client stand-in until the shared boot resolves and readies the real server:
-// requests resolve undefined (providers return null), notifications are dropped.
-class NullLspClient {
-	request(): Promise<undefined> {
-		return Promise.resolve(undefined)
-	}
-	sendNotification(): void {}
 }
 
 export const registerLspLanguageFeatures = (context: vscode.ExtensionContext) => {

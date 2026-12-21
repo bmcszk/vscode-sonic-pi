@@ -20,10 +20,13 @@ export function parseArgs(args: string[]): (number | string)[] {
 
 // UDP sender to the serverOscCuesPort.
 // Packs an OSC message with address, guiUuid (token), and typed args, then sends via connected UDP socket.
+const CONNECT_TIMEOUT_MS = 5000
+
 export class CueBenchSender {
 	private socket: dgram.Socket
 	private connectReady = false
 	private closed = false
+	private connectTimer: ReturnType<typeof setTimeout> | undefined
 	private pending: Array<{
 		bytes: Buffer
 		resolve: (value: void) => void
@@ -34,13 +37,12 @@ export class CueBenchSender {
 		this.socket = dgram.createSocket('udp4')
 		this.socket.bind(0, '127.0.0.1')
 		this.socket.on('error', (error: Error) => {
-			for (const item of this.pending.splice(0)) {
-				item.reject(error)
-			}
+			this.rejectPending(error)
 		})
 		if (port > 0) {
 			this.socket.connect(port, '127.0.0.1', () => {
 				if (this.closed) return
+				this.clearConnectTimer()
 				this.connectReady = true
 				for (const item of this.pending.splice(0)) {
 					this.deliver(item.bytes, item.resolve, item.reject)
@@ -53,9 +55,7 @@ export class CueBenchSender {
 		if (this.closed) return
 		this.closed = true
 		this.socket.close()
-		for (const item of this.pending.splice(0)) {
-			item.reject(new Error('cue bench sender closed'))
-		}
+		this.rejectPending(new Error('cue bench sender closed'))
 	}
 
 	private deliver(bytes: Buffer, resolve: (value: void) => void, reject: (reason: Error) => void) {
@@ -66,6 +66,27 @@ export class CueBenchSender {
 				resolve()
 			}
 		})
+	}
+
+	private rejectPending(error: Error): void {
+		this.clearConnectTimer()
+		for (const item of this.pending.splice(0)) {
+			item.reject(error)
+		}
+	}
+
+	private clearConnectTimer(): void {
+		if (this.connectTimer === undefined) return
+		clearTimeout(this.connectTimer)
+		this.connectTimer = undefined
+	}
+
+	private armConnectTimeout(): void {
+		if (this.connectTimer !== undefined) return
+		this.connectTimer = setTimeout(() => {
+			this.connectTimer = undefined
+			this.rejectPending(new Error('cue bench sender connect timed out'))
+		}, CONNECT_TIMEOUT_MS)
 	}
 
 	// Sends a test cue to the cue port.
@@ -91,6 +112,7 @@ export class CueBenchSender {
 				this.deliver(bytes, resolve, reject)
 			} else {
 				this.pending.push({ bytes, resolve, reject })
+				this.armConnectTimeout()
 			}
 		})
 	}

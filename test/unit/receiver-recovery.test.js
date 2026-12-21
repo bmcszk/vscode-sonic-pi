@@ -80,6 +80,17 @@ const tests = {
 		)
 	},
 
+	async 'only a VS Code binary argv[0], not any path containing code, is another window'() {
+		assert.strictEqual(
+			classifyLogHolder('/usr/share/codium/codium\0', '/usr/share/code/code\0'),
+			'vscode-window',
+		)
+		assert.strictEqual(
+			classifyLogHolder('/home/live/code-projects/runner.sh\0', '/usr/share/code/code\0'),
+			'another-program',
+		)
+	},
+
 	async 'unreadable /proc data falls back to another program'() {
 		const boom = () => {
 			throw new Error('no /proc here')

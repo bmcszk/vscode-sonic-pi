@@ -38,7 +38,7 @@ import { FlashDocks } from '../flash-docks'
 import { cellKeyFor, cellBlocksOf } from '../codelenses'
 import { PlayingLineHighlighter } from '../playing-lines'
 import { SonicPiStatusBar } from '../statusbar'
-import { LspDiagnosticsController } from '../lsp/diagnostics'
+import { LspDiagnosticsController, NullLspClient } from '../lsp/diagnostics'
 import { registerLspLanguageFeatures } from '../lsp/hover'
 import { ensureLspClient, onLspClientReady } from '../lsp/shared-client'
 import { shouldStopServerOnLastEditorClose } from '../editor-close'
@@ -46,8 +46,7 @@ import { MuteRegistry } from '../loop-mute'
 import { LiveRuns } from '../live-runs'
 import { CueStore, Cue } from '../cue-store'
 import { CueInspector, EMPTY_STATE } from '../cue-inspector'
-import { linkBpmInputValue } from '../link-label'
-import { runDevicePicker, DeviceNames } from '../audio-device-picker'
+import { confirmRunningCode, runDevicePicker, DeviceNames } from '../audio-device-picker'
 import { runGamepadPicker, runMidiPortPicker } from '../device-ports'
 import { LiveLoopBadgeDecorator } from '../live-loop-badges'
 import { buildPreviewCode } from '../docs-preview'
@@ -135,14 +134,11 @@ const frontSonicPiDocument = (): string | undefined => {
 const flashDocks = new FlashDocks(frontSonicPiDocument)
 
 // The flash target of a run: a tracked notebook run compares the flashed line with the active cell
-// editor, while a file run paints file-absolute lines of the document its dock names.
+// editor, while an untracked file run paints file-absolute lines.
 export const flashTargetFor = (workspace: string, line: number): FlashPaint => {
-	const document = notebookFlashMap.isTracking()
-		? vscode.window.activeTextEditor?.document.uri.toString()
-		: flashDocks.documentOf(workspace)
-	const paint = flashPaintFor(notebookFlashMap, workspace, document, line)
-	if (paint.kind === 'none' && !notebookFlashMap.isTracking()) return { kind: 'file', line }
-	return paint
+	if (!notebookFlashMap.isTracking()) return { kind: 'file', line }
+	const document = vscode.window.activeTextEditor?.document.uri.toString()
+	return flashPaintFor(notebookFlashMap, workspace, document, line)
 }
 
 // The live-run map fills from the daemon's pushes, so it is readable without a lens: the
@@ -367,21 +363,8 @@ export const showAudioDevicePicker = async () => {
 }
 
 export const confirmThenReopenAudioDevice = async () => {
-	// Reopen-only path: the picker builder supplies the reopen entry, so reuse its dispatcher
-	// with a reopen-only pick and the same running-code confirm.
-	await runDevicePicker(
-		{
-			requestAudioDevices: () => {},
-			switchAudioDevice: () => {},
-			reopenAudioDevice: () => main.reopenAudioDevice(),
-		},
-		[],
-		{
-			showQuickPick: async (items) => items.find((i) => i.action === 'reopen'),
-			showWarningMessage: vscode.window.showWarningMessage,
-			isRunning: () => main.liveJobs.size > 0,
-		},
-	)
+	if (main.liveJobs.size > 0 && !(await confirmRunningCode(vscode.window.showWarningMessage))) return
+	main.reopenAudioDevice()
 }
 let playingLines: PlayingLineHighlighter
 let isRecording = false
@@ -553,7 +536,7 @@ const registerStatusBar = (context: vscode.ExtensionContext): SonicPiStatusBar =
 			}
 			const input = await vscode.window.showInputBox({
 				prompt: 'Link BPM (20-999)',
-				value: linkBpmInputValue(statusBar.getCurrentBpm()),
+				value: statusBar.getCurrentBpm()?.toString() ?? '',
 			})
 			if (input === undefined) return
 			const bpm = parseFloat(input)
@@ -596,13 +579,6 @@ const promptThenSetGlobalTimewarp = async () => {
 // (lsp/shared-client) owns the single LspClient; this registrar owns only the editor
 // surface, swapping in the shared client when it is ready and replaying already-open
 // documents so the first document squiggles too.
-class NullLspClient {
-	request(): Promise<undefined> {
-		return Promise.resolve(undefined)
-	}
-	sendNotification(): void {}
-}
-
 const registerLspDiagnostics = (context: vscode.ExtensionContext) => {
 	const controller = new LspDiagnosticsController(new NullLspClient())
 	context.subscriptions.push(controller)

@@ -2,6 +2,7 @@
 // Pure renderer — store + document text in, decoration positions out.
 
 import * as vscode from 'vscode'
+import type { DecoratableEditor } from './decoratable-editor'
 import type { LiveLoopScopeStore } from './live-loop-scope'
 
 export interface LiveLoopBadge {
@@ -40,21 +41,11 @@ const liveLoopHeaderLines = (documentText: string): Map<string, number> => {
 const isDocumentLine = (documentText: string, line: number): boolean =>
 	Number.isInteger(line) && line >= 1 && line <= documentText.split('\n').length
 
-// A badgeable editor: a Sonic Pi buffer that is a real document (not the read-only docs
-// reader, which carries a builtin's text but never a live loop).
-export interface BadgeEditor {
-	document: { languageId: string; getText(): string; uri: { toString(): string } }
-	setDecorations(
-		decorationType: vscode.TextEditorDecorationType,
-		decorations: vscode.DecorationOptions[],
-	): void
-}
-
 const BADGE_DOCUMENT_URI = /^sonicpi-docs:/
 
 export interface LiveLoopBadgeDecoratorDeps {
 	store: LiveLoopScopeStore
-	visibleEditors?: () => readonly BadgeEditor[]
+	visibleEditors?: () => readonly DecoratableEditor[]
 }
 
 // The vscode half of the badges: owns the decoration type, repaints the visible editors from
@@ -62,7 +53,7 @@ export interface LiveLoopBadgeDecoratorDeps {
 // restart path clears everything (a fresh daemon has no loops yet).
 export class LiveLoopBadgeDecorator {
 	private readonly store: LiveLoopScopeStore
-	private readonly visibleEditors: () => readonly BadgeEditor[]
+	private readonly visibleEditors: () => readonly DecoratableEditor[]
 	private readonly decorationType: vscode.TextEditorDecorationType
 	private readonly textChangeSubscription: vscode.Disposable
 
@@ -94,7 +85,7 @@ export class LiveLoopBadgeDecorator {
 		this.decorationType.dispose()
 	}
 
-	private paint(editor: BadgeEditor, badgeable: boolean): void {
+	private paint(editor: DecoratableEditor, badgeable: boolean): void {
 		if (!badgeable) {
 			editor.setDecorations(this.decorationType, [])
 			return
@@ -117,4 +108,5 @@ export class LiveLoopBadgeDecorator {
 	}
 }
 
-const isDocsReader = (editor: BadgeEditor): boolean => BADGE_DOCUMENT_URI.test(editor.document.uri.toString())
+const isDocsReader = (editor: DecoratableEditor): boolean =>
+	BADGE_DOCUMENT_URI.test(editor.document.uri.toString())

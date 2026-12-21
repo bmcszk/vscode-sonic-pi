@@ -73,7 +73,7 @@ function muteLenses(text: string): vscode.CodeLens[] {
 	return cellBlocksOf(text).map((block) => {
 		const cellKey = cellKeyFor(block.line, block.text)
 		const muted = muteRegistry.isMuted(cellKey)
-		return codeLens(
+		return makeCodeLens(
 			block.line,
 			muted ? '$(play) Unmute cell' : '$(debug-pause) Mute cell',
 			muted ? UNMUTE_COMMAND : MUTE_COMMAND,
@@ -95,14 +95,17 @@ function isNotebookCell(document: vscode.TextDocument): boolean {
 }
 
 function fileLenses(text: string): vscode.CodeLens[] {
-	return [codeLens(0, '$(play) Run', RUN_COMMAND, [text]), codeLens(0, '$(stop) Stop', STOP_COMMAND)]
+	return [
+		makeCodeLens(0, '$(play) Run', RUN_COMMAND, [text]),
+		makeCodeLens(0, '$(stop) Stop', STOP_COMMAND),
+	]
 }
 
 function blockLenses(text: string): vscode.CodeLens[] {
 	return cellBlocksOf(text).map((block) =>
 		// The block's start line lets runCode pad the fragment so the daemon's flash and
 		// error lines land on file positions.
-		codeLens(block.line, lensTitle(block.text), RUN_CELL_COMMAND, [block.text, block.line]),
+		makeCodeLens(block.line, lensTitle(block.text), RUN_CELL_COMMAND, [block.text, block.line]),
 	)
 }
 
@@ -117,7 +120,7 @@ function stopCellLenses(text: string, liveRuns: LiveRunLookup): vscode.CodeLens[
 		// The job id rides the lens: the click stops the run it saw start, not whichever runs later.
 		return jobId === undefined
 			? []
-			: [codeLens(block.line, '$(debug-stop) Stop cell', STOP_CELL_COMMAND, [jobId])]
+			: [makeCodeLens(block.line, '$(debug-stop) Stop cell', STOP_CELL_COMMAND, [jobId])]
 	})
 }
 
@@ -147,10 +150,6 @@ export function cellBlocksOf(text: string): SonicPiBlock[] {
 		return []
 	}
 	return blocks.filter((block) => hasPlayableLine(block.text) && !isAssignmentOnly(block.text))
-}
-
-export function getPlayableCellKeys(text: string): string[] {
-	return cellBlocksOf(text).map((block) => cellKeyFor(block.line, block.text))
 }
 
 export function hasPlayableLine(blockText: string): boolean {
@@ -198,7 +197,12 @@ const CLOSES_BLOCK = /^end\b/
 
 export const SETTING_LINE = /^(use_[a-z_]+|set_[a-z_]+!|set!)[ (]/
 
-function codeLens(line: number, title: string, command: string, args?: (string | number)[]): vscode.CodeLens {
+function makeCodeLens(
+	line: number,
+	title: string,
+	command: string,
+	args?: (string | number)[],
+): vscode.CodeLens {
 	return new vscode.CodeLens(new vscode.Range(line, 0, line, 0), { title, command, arguments: args })
 }
 

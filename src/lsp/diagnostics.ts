@@ -5,6 +5,15 @@ import { LspClient } from './client'
 // in the real one once the server answers initialize.
 export type LspClientLike = Pick<LspClient, 'request' | 'sendNotification'>
 
+// A no-op client stand-in until the shared boot resolves and readies the real server:
+// requests resolve undefined (providers return null), notifications are dropped.
+export class NullLspClient implements LspClientLike {
+	request(): Promise<undefined> {
+		return Promise.resolve(undefined)
+	}
+	sendNotification(): void {}
+}
+
 export interface LspDiagnosticItem {
 	range: {
 		start: { line: number; character: number }
