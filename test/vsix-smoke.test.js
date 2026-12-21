@@ -55,7 +55,42 @@ function extractVsix(vsixPath, extractDir) {
 	assert.strictEqual(result.status, 0, `unzip failed: ${result.stderr}`)
 }
 
+function assertUnitRunnerCatchesFailure() {
+	const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'run-unit-meta-'))
+	try {
+		fs.copyFileSync(path.join(__dirname, 'run-unit.js'), path.join(workDir, 'run-unit.js'))
+		const unitDir = path.join(workDir, 'unit')
+		fs.mkdirSync(unitDir)
+		fs.writeFileSync(path.join(unitDir, 'failing.test.js'), "console.log('ok - failing')\nprocess.exit(1)\n")
+		fs.writeFileSync(path.join(unitDir, 'passing.test.js'), "console.log('ok - passing')\n")
+		fs.writeFileSync(
+			path.join(unitDir, 'stale.test.js.bak'),
+			"console.log('SHOULD NOT RUN')\nprocess.exit(1)\n",
+		)
+		const result = spawnSync(process.execPath, [path.join(workDir, 'run-unit.js')], {
+			encoding: 'utf8',
+		})
+		const output = `${result.stdout || ''}${result.stderr || ''}`
+		assert.strictEqual(
+			result.status,
+			1,
+			`runner must exit 1 on a failing suite, got ${result.status}: ${output}`,
+		)
+		assert.ok(output.includes('### failing.test.js exited 1'), `runner must name the culprit: ${output}`)
+		assert.ok(
+			output.includes('unit battery FAILED: 1 of 2 suites (failing.test.js)'),
+			`runner must count only *.test.js suites: ${output}`,
+		)
+		assert.ok(output.includes('ok - passing'), 'the passing suite still runs')
+		assert.ok(!output.includes('SHOULD NOT RUN'), 'a .bak file must not run as a suite')
+	} finally {
+		fs.rmSync(workDir, { recursive: true, force: true })
+	}
+	console.log('ok - run-unit meta: failing suite exits 1 and is named; a .bak file is not a suite')
+}
+
 function main() {
+	assertUnitRunnerCatchesFailure()
 	if (!fs.existsSync(path.join(ROOT, 'out', 'extension.js'))) {
 		throw new Error('out/extension.js missing - run `npm run build` before this gate')
 	}

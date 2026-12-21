@@ -97,16 +97,19 @@ const DOC_SETTINGS_ONLY = 'use_bpm 90\n\nuse_synth :beep'
 
 const tests = {
 	async 'whole-file run with two playable blocks sends two /run-code messages, each with its own cell key'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 5)
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
+		// when a whole-file run with two playable blocks is sent
 		main.runCode(DOC_TWO_BLOCKS)
 		await flush()
 		await flush()
 
+		// then two /run-code messages follow, each with its own cell key
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(
 			runCodes.length,
@@ -131,16 +134,19 @@ const tests = {
 	},
 
 	async 'a whole-file run with leading settings carries them in the first block payload'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 13)
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
+		// when a file with leading settings and one playable block is sent
 		main.runCode(DOC_LEADING_SETTINGS)
 		await flush()
 		await flush()
 
+		// then the single block payload carries the leading setting at its file line
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(
 			runCodes.length,
@@ -159,16 +165,19 @@ const tests = {
 	},
 
 	async 'a settings-only file with no playable block sends its settings exactly once'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 14)
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
+		// when a settings-only file is run
 		main.runCode(DOC_SETTINGS_ONLY)
 		await flush()
 		await flush()
 
+		// then one settings run reaches the daemon with every setting once
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(
 			runCodes.length,
@@ -209,16 +218,19 @@ const tests = {
 	},
 
 	async 'whole-file run with three playable blocks sends three /run-code messages'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 6)
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
+		// when a whole-file run with three playable blocks is sent
 		main.runCode(DOC_THREE_BLOCKS)
 		await flush()
 		await flush()
 
+		// then three /run-code messages follow with their block keys
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(
 			runCodes.length,
@@ -233,6 +245,7 @@ const tests = {
 	},
 
 	async 'assignment-only block is skipped (no /run-code for it)'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 7)
@@ -240,12 +253,13 @@ const tests = {
 		sender.sent.length = 0
 
 		const DOC_WITH_ASSIGNMENT = `x = 1\n\n${BLOCK_A}`
+		// when a file with an assignment-only block is run
 		main.runCode(DOC_WITH_ASSIGNMENT)
 		await flush()
 		await flush()
 
+		// then only block A is sent (x = 1 is assignment-only, no playable content)
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
-		// Only block A should be sent (x = 1 is assignment-only, no playable content)
 		assert.strictEqual(
 			runCodes.length,
 			1,
@@ -255,21 +269,25 @@ const tests = {
 	},
 
 	async 'empty document sends no /run-code'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 8)
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
+		// when an empty document is run
 		main.runCode('')
 		await flush()
 		await flush()
 
+		// then no /run-code is sent
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(runCodes.length, 0, 'empty document must send no runs')
 	},
 
 	async 'comment-only block is skipped'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 9)
@@ -277,10 +295,12 @@ const tests = {
 		sender.sent.length = 0
 
 		const DOC_WITH_COMMENT = `# just a comment\n\n${BLOCK_A}`
+		// when a file with a comment-only block is run
 		main.runCode(DOC_WITH_COMMENT)
 		await flush()
 		await flush()
 
+		// then only block A is sent (the comment block is skipped)
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(
 			runCodes.length,
@@ -291,27 +311,32 @@ const tests = {
 	},
 
 	async 'runReplacesSession=true still sends stop-all-jobs before the per-block runs'() {
+		// given a booted runner whose play replaces the session
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 10)
+		main.config.runReplacesSession = () => true
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
+		// when a whole-file run with two blocks is sent
 		main.runCode(DOC_TWO_BLOCKS)
 		await flush()
 		await flush()
 
+		// then exactly one session stop precedes the two per-block runs
 		const addresses = sender.sent.map((m) => m.address)
-		const stopIdx = addresses.indexOf('/stop-all-jobs')
+		const stopIndices = addresses.map((a, i) => (a === '/stop-all-jobs' ? i : -1)).filter((i) => i !== -1)
 		const runCodeIndices = addresses.map((a, i) => (a === '/run-code' ? i : -1)).filter((i) => i !== -1)
 
-		assert.ok(stopIdx !== -1, 'stop-all-jobs must be sent before per-block runs')
+		assert.strictEqual(stopIndices.length, 1, 'exactly one /stop-all-jobs for the whole-file run')
 		assert.strictEqual(runCodeIndices.length, 2, 'two per-block runs must follow')
-		assert.ok(stopIdx < runCodeIndices[0], 'stop must come before first run-code')
-		assert.ok(stopIdx < runCodeIndices[1], 'stop must come before second run-code')
+		assert.ok(stopIndices[0] < runCodeIndices[0], 'stop must come before first run-code')
+		assert.ok(stopIndices[0] < runCodeIndices[1], 'stop must come before second run-code')
 	},
 
 	async 'runReplacesSession=false does not send stop-all-jobs, only per-block runs'() {
+		// given a booted runner whose play layers on the session
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 11)
@@ -319,10 +344,13 @@ const tests = {
 		sender.sent.length = 0
 
 		main.config.runReplacesSession = () => false
+
+		// when a whole-file run with two blocks is sent
 		main.runCode(DOC_TWO_BLOCKS)
 		await flush()
 		await flush()
 
+		// then only the two per-block runs go out, with no session stop
 		const addresses = sender.sent.map((m) => m.address)
 		const stopCount = addresses.filter((a) => a === '/stop-all-jobs').length
 		const runCodeCount = addresses.filter((a) => a === '/run-code').length
@@ -331,18 +359,59 @@ const tests = {
 		assert.strictEqual(runCodeCount, 2, 'two per-block runs still sent')
 	},
 
+	async 'safeMode prefixes every per-block run and keeps the block padding line count'() {
+		// given a booted runner with safe mode on
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 15)
+		main.config.safeMode = () => true
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		// when a whole-file run with two playable blocks is sent
+		main.runCode(DOC_TWO_BLOCKS)
+		await flush()
+		await flush()
+
+		// then each block payload carries the prefix at line 0 and its pad lines after it
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodes.length, 2, 'two per-block runs carry the prefix')
+		const docLines = DOC_TWO_BLOCKS.split('\n')
+		for (const [index, blockFirstLine] of [
+			[0, 'live_loop :a do'],
+			[1, 'live_loop :b do'],
+		]) {
+			const lines = runCodes[index].args[1].split('\n')
+			assert.strictEqual(
+				lines[0],
+				'use_arg_checks true #__nosave__ set by Qt GUI user preferences.',
+				`block ${index} payload must start with the safe-mode prefix`,
+			)
+			const body = lines.slice(1)
+			const padLines = body.findIndex((line) => line !== '#')
+			const expectedLine = docLines.indexOf(blockFirstLine)
+			assert.strictEqual(
+				padLines,
+				expectedLine,
+				`block ${index} must keep ${expectedLine} pad lines after the prefix, got ${padLines}`,
+			)
+			assert.strictEqual(body[padLines], blockFirstLine, `block ${index} follows its pad lines`)
+		}
+	},
 	async 'cell run (with cells arg) is NOT split - only whole-file runs split'() {
+		// given a booted runner with a recording sender
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 12)
 		const sender = oscSenders.at(-1)
 		sender.sent.length = 0
 
-		// This is how a cell run is sent: with explicit cells arg
+		// when a cell run is sent with an explicit cells arg
 		main.runCode(BLOCK_A, 0, ['cell:0:' + BLOCK_A])
 		await flush()
 		await flush()
 
+		// then it is sent once, unsplit
 		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
 		assert.strictEqual(runCodes.length, 1, 'cell run with explicit cells arg must NOT be split')
 		assert.strictEqual(runCodes[0].args[2], 'cell:0:' + BLOCK_A)

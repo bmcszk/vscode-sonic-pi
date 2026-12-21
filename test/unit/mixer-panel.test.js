@@ -104,6 +104,14 @@ test('parseDriveInput rejects NaN, Infinity, -Infinity and returns undefined', (
 	assert.strictEqual(parseDriveInput('-Infinity'), undefined)
 })
 
+test('parseDriveInput clamps to the upstream 0.25..4.0 band', () => {
+	// when the user enters gains below, above or at the band edges
+	// then the result clamps to the nearest edge
+	assert.strictEqual(parseDriveInput('0.1'), 0.25)
+	assert.strictEqual(parseDriveInput('10'), 4)
+	assert.strictEqual(parseDriveInput('0.25'), 0.25)
+})
+
 test('formatMixerLabel renders volume, drive and stereo with live values', () => {
 	// given
 	const state = mixerState()

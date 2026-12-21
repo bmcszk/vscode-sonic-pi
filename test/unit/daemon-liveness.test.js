@@ -14,6 +14,7 @@ class FakeOscSender {
 		this.port = port
 		this.sent = []
 		this.disposed = false
+		this.errorHandlers = []
 		oscSenders.push(this)
 	}
 	onError(callback) {
@@ -27,7 +28,6 @@ class FakeOscSender {
 		this.disposed = true
 	}
 }
-FakeOscSender.prototype.errorHandlers = []
 
 FakeOscSender.Message = class {
 	constructor(address, ...args) {
@@ -71,6 +71,7 @@ const { Main } = require('../../out/source-runner/main.js')
 
 const tests = {
 	async 'three consecutive keepalive send failures declare the daemon dead'() {
+		// given a running server whose keepalive socket is live
 		oscSenders.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -81,16 +82,18 @@ const tests = {
 		const keepaliveSender = oscSenders[oscSenders.length - 1]
 		assert.strictEqual(main.serverStarted, true, 'precondition: the window claims a live server')
 
-		// The keepalive socket reports send errors - the daemon is gone.
+		// when three keepalive send errors report the daemon is gone
 		for (const handler of keepaliveSender.errorHandlers) handler(new Error('send ECONNREFUSED'))
 		for (const handler of keepaliveSender.errorHandlers) handler(new Error('send ECONNREFUSED'))
 		for (const handler of keepaliveSender.errorHandlers) handler(new Error('send ECONNREFUSED'))
 
+		// then the window drops the alive claim and closes the socket
 		assert.strictEqual(main.serverStarted, false, 'a dead daemon must not keep the server-alive claim')
 		assert.strictEqual(main.keepAliveTimer, undefined, 'keepalive stops once the daemon is declared dead')
 		assert.strictEqual(keepaliveSender.disposed, true, 'the dead keepalive socket is closed')
 	},
 	async 'two failures keep the server claim (a single hiccup is not death)'() {
+		// given a running server whose keepalive socket is live
 		oscSenders.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -99,12 +102,16 @@ const tests = {
 		main.startKeepAlive()
 
 		const keepaliveSender = oscSenders[oscSenders.length - 1]
+
+		// when two keepalive send errors land
 		for (const handler of keepaliveSender.errorHandlers) handler(new Error('send ECONNREFUSED'))
 		for (const handler of keepaliveSender.errorHandlers) handler(new Error('send ECONNREFUSED'))
 
+		// then the server claim survives
 		assert.strictEqual(main.serverStarted, true, 'two failures are not yet death')
 	},
 	async 'stopping the server tears down the keepalive timer and its socket'() {
+		// given a running server with keepalive armed
 		oscSenders.length = 0
 		const main = new Main()
 		main.serverStarted = true
@@ -114,12 +121,44 @@ const tests = {
 		const keepaliveSender = oscSenders[oscSenders.length - 1]
 		assert.notStrictEqual(main.keepAliveTimer, undefined, 'precondition: keepalive is running')
 
+		// when the server is stopped
 		await main.stopServer()
 
+		// then the timer is cleared and the socket closed
 		assert.strictEqual(main.keepAliveTimer, undefined, 'a deliberate stop clears the keepalive timer')
 		assert.strictEqual(keepaliveSender.disposed, true, 'a deliberate stop closes the keepalive socket')
 	},
+	async 'a fresh keepalive sender does not inherit a previous sender error handlers'() {
+		// given two windows that each start a keepalive socket
+		oscSenders.length = 0
+		const first = new Main()
+		first.serverStarted = true
+		first.daemonPort = 33355
+		first.guiUuid = 'test-uuid'
+		first.startKeepAlive()
+		const second = new Main()
+		second.serverStarted = true
+		second.daemonPort = 33356
+		second.guiUuid = 'test-uuid'
+
+		try {
+			// when the second sender registers its keepalive error handler
+			second.startKeepAlive()
+			const secondSender = oscSenders[oscSenders.length - 1]
+
+			// then it carries only its own handler, never the first window's
+			assert.strictEqual(
+				secondSender.errorHandlers.length,
+				1,
+				'error handlers are per-instance, not shared through the prototype',
+			)
+		} finally {
+			await first.stopServer()
+			await second.stopServer()
+		}
+	},
 	async 'stopping the server delivers /exit before disposing the send queue socket'() {
+		// given a running server with a send queue socket
 		oscSenders.length = 0
 		const main = new Main()
 		main.applySpiderPorts({
@@ -145,8 +184,10 @@ const tests = {
 		}
 		main.daemonProcess = daemonProcess
 
+		// when the server is stopped
 		await main.stopServer()
 
+		// then /exit rides the old queue before it is disposed
 		assert.ok(
 			sender.sent.some((message) => message.address === '/exit'),
 			'/exit rides the old send queue before it is disposed',
