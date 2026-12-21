@@ -235,19 +235,79 @@ function openOscReceiver(port = 0) {
 // The real script's name: the extension's scanner only recognizes a cmdline whose script arg
 // ends in /spider-server.rb (a probe- prefix would make the stand-in invisible to it).
 const spiderScriptPath = path.join(path.dirname(workspacePath), 'spider-server.rb')
+const spiderProbeLogPath = path.join(controlDir, 'spider-probes.ndjson')
 
 // A live process whose /proc cmdline is the spider-server shape the attach scanner parses:
 // `... <script>/spider-server.rb -u <send> <listen> <scsynth> <scsynth-send> <cues> <token>`.
 // It must be a plain node process: the extension host's process.execPath is the Code binary,
-// which does not understand -e and would leave /proc before the scan runs.
+// which does not understand -e and would leave /proc before the scan runs. It also answers the
+// adoption probe on its listen port, the way the runtime answers /version (spider-server.rb:922):
+// a window adopts a route only after that reply. Every request it hears is recorded, so the
+// attach suite can prove the adoption was gated on a live answer.
 function spawnFakeSpider({ sendPort, listenPort, token }) {
 	fs.writeFileSync(spiderScriptPath, '# stands in for a user-run Sonic Pi server in /proc\n')
+	const answerVersion = [
+		'const dgram = require("dgram")',
+		'const fs = require("fs")',
+		'const { decodeMessage, encodeMessage } = require(process.argv[1])',
+		'const socket = dgram.createSocket("udp4")',
+		'socket.on("message", (message) => {',
+		'  const decoded = decodeMessage(message)',
+		'  fs.appendFileSync(process.argv[2], JSON.stringify(decoded) + "\\n")',
+		'  if (decoded.address !== "/version") return',
+		'  const reply = encodeMessage("/version", ["5.0.0", 22, "5.0", 22])',
+		'  const replyTo = Number(decoded.args[decoded.args.length - 1])',
+		'  if (replyTo > 0 && replyTo < 65536) socket.send(reply, replyTo, "127.0.0.1")',
+		'})',
+		'socket.bind(Number(process.argv[3]), "127.0.0.1")',
+		'setInterval(() => fs.appendFileSync(process.argv[2], JSON.stringify({address: "/heartbeat"}) + "\\n"), 500)',
+	].join('\n')
 	const child = child_process.spawn(
 		process.env.SONIC_PI_IT_NODE,
-		['-e', 'setInterval(() => {}, 1 << 30)', spiderScriptPath, '-u', sendPort, listenPort, 4560, 4561, 4562, token],
+		[
+			'-e',
+			`${answerVersion}\nsetInterval(() => {}, 1 << 30)`,
+			require.resolve('./osc'),
+			spiderProbeLogPath,
+			String(sendPort),
+			spiderScriptPath,
+			'-u',
+			String(sendPort),
+			String(listenPort),
+			'4560',
+			'4561',
+			'4562',
+			String(token),
+		],
 		{ stdio: 'ignore' },
 	)
 	return child
+}
+
+// What the stand-in spider heard on its listen port, in arrival order.
+function spiderProbes() {
+	try {
+		return fs
+			.readFileSync(spiderProbeLogPath, 'utf8')
+			.split('\n')
+			.filter((line) => line.trim().length > 0)
+			.map((line) => JSON.parse(line))
+	} catch {
+		return []
+	}
+}
+
+function spiderReady(spiderPort) {
+	// One warm-up packet can race the bind and vanish; poll-sends until the log ears it.
+	return waitUntil(
+		async () => {
+			await sendOsc(spiderPort, '/warmup', [])
+			return spiderProbes().some((message) => message.address === '/warmup')
+		},
+		'the spider stand-in to bind its port',
+		5000,
+		100,
+	)
 }
 
 // The booter log a Sonic Pi daemon leaves under the user's home. An adopting window reads it as
@@ -325,6 +385,8 @@ module.exports = {
 	showFixture,
 	sinceMark,
 	spawnFakeSpider,
+	spiderReady,
+	spiderProbes,
 	updateSetting,
 	waitForMessage,
 	waitUntil,

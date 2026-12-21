@@ -6,54 +6,12 @@ const assert = require('assert')
 
 const Module = require('module')
 const { EventEmitter } = require('events')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const oscInstances = []
 const oscSenders = []
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		this.sent = []
-		oscInstances.push(this)
-		const events = new Map()
-		this.plugin = {
-			socket: {
-				connect: () => {},
-				on: (name, cb) => {
-					events.set(name, cb)
-				},
-				emit: (name, err) => {
-					const cb = events.get(name)
-					if (cb) cb(err)
-				},
-			},
-		}
-	}
-	fire(address, message) {
-		const callback = this.handlers.get(address)
-		if (!callback) throw new Error(`no handler for ${address}`)
-		callback(message)
-	}
-	open() {}
-	on(address, callback) {
-		if (address === 'error') {
-			this.plugin.socket.on('error', callback)
-			return
-		}
-		this.handlers.set(address, callback)
-		return this.handlers.size
-	}
-	send(message) {
-		this.sent.push(message)
-	}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances)
 
 class FakeOscSender {
 	constructor(port) {
@@ -67,6 +25,7 @@ class FakeOscSender {
 	send(message) {
 		this.sent.push(message)
 	}
+	dispose() {}
 }
 FakeOscSender.prototype.errorHandlers = []
 
@@ -189,12 +148,10 @@ const tests = {
 		main.setupOscReceiver()
 		const events = []
 		main.onSupersonicDevices.on('event', (value) => events.push(value))
-		main.fireSupersonicDevices('/supersonic/devices', [
-			'system',
-			'System Default',
-			'System Default',
-			'Ryzen HD Audio Controller Speaker',
-		])
+		const args = ['system', 'System Default', 'System Default', 'Ryzen HD Audio Controller Speaker']
+		// The push rides the OSC receive path: the handler owns the filtering, not a Main method.
+		const osc = oscInstances[oscInstances.length - 1]
+		osc.fire('/supersonic/devices', { args })
 		assert.deepStrictEqual(events, [
 			{
 				kind: 'output',
@@ -207,12 +164,10 @@ const tests = {
 		main.setupOscReceiver()
 		const events = []
 		main.onSupersonicDevices.on('event', (value) => events.push(value))
-		main.fireSupersonicDevices('/supersonic/input-devices', [
-			'System Default',
-			20,
-			'System Default',
-			'Patchbay (16 ch)',
-		])
+		const args = ['System Default', 20, 'System Default', 'Patchbay (16 ch)']
+		// The push rides the OSC receive path: the handler owns the filtering, not a Main method.
+		const osc = oscInstances[oscInstances.length - 1]
+		osc.fire('/supersonic/input-devices', { args })
 		assert.deepStrictEqual(events, [
 			{ kind: 'input', names: ['System Default', 'System Default', 'Patchbay (16 ch)'] },
 		])
@@ -223,7 +178,9 @@ const tests = {
 		const events = []
 		main.onSupersonicDevices.on('event', (value) => events.push(value))
 		const raw = ['PipeWire', '', 2, 'ALSA', 20, 'System Default', 'follows-default,synthetic', 'desc']
-		main.fireSupersonicDevices('/supersonic/device-table', raw)
+		// The push rides the OSC receive path: the handler owns the raw-table storage, not a Main method.
+		const osc = oscInstances[oscInstances.length - 1]
+		osc.fire('/supersonic/device-table', { args: raw })
 		assert.deepStrictEqual(events, [{ kind: 'table', names: raw.filter((a) => typeof a === 'string') }])
 		assert.deepStrictEqual(main.lastDeviceTable, raw, 'raw table kept for later parsing')
 	},
@@ -306,6 +263,52 @@ const tests = {
 				showWarningMessage: vscodeStub.window.showWarningMessage,
 			},
 		)
+		assert.deepStrictEqual(sent, ['reopen'])
+	},
+
+	async 'switch flow: no warning when nothing is running'() {
+		let warned = false
+		const sent = []
+		await runDevicePicker(
+			{
+				requestAudioDevices: () => {},
+				switchAudioDevice: (key) => sent.push(key),
+				reopenAudioDevice: () => {},
+			},
+			[{ kind: 'output', names: ['Dock Audio'] }],
+			{
+				showQuickPick: async (items) => items.find((i) => i.action === 'switch'),
+				showWarningMessage: async () => {
+					warned = true
+					return undefined
+				},
+				isRunning: () => false,
+			},
+		)
+		assert.strictEqual(warned, false, 'a stopped session gets no restart warning')
+		assert.deepStrictEqual(sent, ['Dock Audio'])
+	},
+
+	async 'reopen entry: no warning when nothing is running'() {
+		let warned = false
+		const sent = []
+		await runDevicePicker(
+			{
+				requestAudioDevices: () => {},
+				switchAudioDevice: () => {},
+				reopenAudioDevice: () => sent.push('reopen'),
+			},
+			[{ kind: 'output', names: ['Dock Audio'] }],
+			{
+				showQuickPick: async (items) => items.find((i) => i.action === 'reopen'),
+				showWarningMessage: async () => {
+					warned = true
+					return undefined
+				},
+				isRunning: () => false,
+			},
+		)
+		assert.strictEqual(warned, false, 'reopening with nothing playing needs no restart warning')
 		assert.deepStrictEqual(sent, ['reopen'])
 	},
 

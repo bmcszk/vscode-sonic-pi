@@ -39,6 +39,7 @@ const fakeVscodeModule = {
 			return { dispose: () => {} }
 		},
 		workspaceFolders: [],
+		textDocuments: [],
 	},
 	commands: { executeCommand: async () => {} },
 }

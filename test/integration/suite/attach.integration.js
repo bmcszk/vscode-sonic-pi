@@ -10,7 +10,6 @@ function runner() {
 }
 
 suite('Attach to a running Sonic Pi app', () => {
-	let appCommands
 	let appDaemon
 	let spider
 
@@ -26,13 +25,13 @@ suite('Attach to a running Sonic Pi app', () => {
 		await host.activateExtension()
 		await host.updateSetting('connectionMode', 'auto')
 		await host.updateSetting('launchSonicPiServerAutomatically', 'never')
-		// The app's OSC ports: runs land on its spider-listen-to-gui port, keep-alives on its
-		// daemon-keep-alive port.
-		appCommands = await host.openOscReceiver()
+		// The app's OSC ports: runs land on its spider-listen-to-gui port (the stand-in spider
+		// binds it and records every request), keep-alives on its daemon-keep-alive port.
 		appDaemon = await host.openOscReceiver()
+		const sendPort = await host.freePort()
 		const listenPort = await host.freePort()
 		spider = host.spawnFakeSpider({
-			sendPort: appCommands.port,
+			sendPort,
 			listenPort,
 			token: APP_TOKEN,
 		})
@@ -40,7 +39,7 @@ suite('Attach to a running Sonic Pi app', () => {
 		// port and token from it because it has no child process of its own.
 		host.writeDaemonLog({
 			daemonPort: appDaemon.port,
-			sendPort: appCommands.port,
+			sendPort,
 			guiListenPort: listenPort,
 			token: APP_TOKEN,
 		})
@@ -48,24 +47,33 @@ suite('Attach to a running Sonic Pi app', () => {
 			() => fs.readFileSync(`/proc/${spider.pid}/cmdline`, 'utf8').includes('spider-server.rb'),
 			'the stand-in app to publish its spider-server.rb cmdline',
 		)
+		await host.spiderReady(sendPort)
 	})
 
 	suiteTeardown(() => {
 		host.killPid(spider?.pid)
-		appCommands?.close()
 		appDaemon?.close()
 	})
 
 	test('the window adopts the app, keeps its daemon alive and plays into its session', async () => {
 		const mark = host.mark()
 		await vscode.commands.executeCommand('vscode-sonic-pi.startserver')
-		await host.waitUntil(() => runner().serverIsRunning(), 'the window to adopt the running app')
+		// The adoption probe is async (a 1s UDP deadline): the command resolves before the route
+		// is claimed, so the suite awaits the adoption's observable outcome, not the command.
+		await host.waitUntil(
+			() =>
+				host
+					.logLines('Sonic Pi Log')
+					.some((line) => line.includes('Attaching to running Sonic Pi server')),
+			'the window to adopt the running app',
+		)
 		assert.deepStrictEqual(host.boots(mark), [], 'attaching must not boot a second daemon')
 		assert.strictEqual(runner().isReceiving(), true, 'the window owns the app reply port')
-		assert.ok(
-			host.logLines('Sonic Pi Log').some((line) => line.includes('Attaching to running Sonic Pi server')),
-			'the adoption is reported in the Sonic Pi Log channel',
-		)
+		// The adoption is gated on a live answer: the window asked the app's spider for /version
+		// before it claimed the route (a /proc cmdline alone outlives the daemon that wrote it).
+		const probe = host.spiderProbes().find((message) => message.address === '/version')
+		assert.ok(probe, 'the window probed the route before adopting')
+		assert.strictEqual(probe.args[0], APP_TOKEN, 'the probe carries the app token')
 
 		// The app's kill switch stops the audio of a playing set without a keep-alive, so the
 		// session survives only if the adopting window pings the daemon port it read from the log.
@@ -78,7 +86,18 @@ suite('Attach to a running Sonic Pi app', () => {
 		)
 
 		await vscode.commands.executeCommand('vscode-sonic-pi.runWithText', 'play :e4')
-		const run = await appCommands.waitFor('/run-code', (message) => message.args[1].includes('play :e4'))
-		assert.strictEqual(run.args[0], APP_TOKEN, 'the run goes to the app session, with the app token')
+		// The run lands on the app's spider port, which the stand-in records with its probe log.
+		await host.waitUntil(
+			() =>
+				host
+					.spiderProbes()
+					.some(
+						(message) =>
+							message.address === '/run-code' &&
+							message.args[0] === APP_TOKEN &&
+							String(message.args[1]).includes('play :e4'),
+					),
+			'the play to arrive at the app spider port',
+		)
 	})
 })

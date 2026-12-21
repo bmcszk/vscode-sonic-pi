@@ -1,11 +1,13 @@
 import * as vscode from 'vscode'
-import type { LspClientLike } from './diagnostics'
+import { type LspClientLike, NullLspClient } from './diagnostics'
 import { ensureLspClient, onLspClientReady } from './shared-client'
 
 // Ruby LSP hover/definition pass-through: the editor providers forward textDocument/hover
 // and textDocument/definition to the client 1:1 and normalize the LSP result to vscode
 // shapes. Completions stay client-side (static Sonic Pi builtin lists win) - no completion
 // provider is registered here.
+
+type LspMarkdown = vscode.MarkdownString & { language?: string }
 
 export const toVscodeHover = (
 	result: {
@@ -19,8 +21,8 @@ export const toVscodeHover = (
 	const raw = result.contents
 	const items = (Array.isArray(raw) ? raw : [raw]).map((item) => {
 		if (typeof item === 'string') return new vscode.MarkdownString(item)
-		const markdown = new vscode.MarkdownString(item.value)
-		if (item.language) return { ...markdown, language: item.language, value: item.value }
+		const markdown: LspMarkdown = new vscode.MarkdownString(item.value)
+		if (item.language) markdown.language = item.language
 		return markdown
 	})
 	return new vscode.Hover(items)
@@ -103,15 +105,6 @@ export class LspHoverController {
 			return undefined
 		}
 	}
-}
-
-// A no-op client stand-in until the shared boot resolves and readies the real server:
-// requests resolve undefined (providers return null), notifications are dropped.
-class NullLspClient {
-	request(): Promise<undefined> {
-		return Promise.resolve(undefined)
-	}
-	sendNotification(): void {}
 }
 
 export const registerLspLanguageFeatures = (context: vscode.ExtensionContext) => {
