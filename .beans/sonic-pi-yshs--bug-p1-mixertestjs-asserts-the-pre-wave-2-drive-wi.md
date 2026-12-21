@@ -1,11 +1,11 @@
 ---
 # sonic-pi-yshs
 title: 'Bug P1: mixer.test.js asserts the pre-wave-2 drive wire shape and exits 0 while printing FAIL'
-status: draft
+status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T14:14:53Z
-updated_at: 2026-12-21T14:14:53Z
+updated_at: 2026-12-21T14:25:10Z
 parent: sonic-pi-hzc0
 ---
 

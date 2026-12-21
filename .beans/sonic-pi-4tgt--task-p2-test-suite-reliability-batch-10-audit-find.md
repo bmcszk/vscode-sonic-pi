@@ -5,11 +5,13 @@ status: todo
 type: task
 priority: normal
 created_at: 2026-12-21T13:06:46Z
-updated_at: 2026-12-21T14:14:53Z
+updated_at: 2026-12-21T14:27:41Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-pv38
     - sonic-pi-6irz
+    - sonic-pi-yshs
+    - sonic-pi-84kg
 ---
 
 # Task (P2): test-suite reliability batch - close the pass-while-broken gaps the audit found

@@ -1,11 +1,11 @@
 ---
 # sonic-pi-84kg
 title: 'Task P2: UI correctness batch (13 audit findings: notebook stop scope, badge races, stale tempo, silent no-ops)'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T13:07:05Z
-updated_at: 2026-12-21T13:50:23Z
+updated_at: 2026-12-21T14:28:45Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-s45n

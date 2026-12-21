@@ -1,11 +1,11 @@
 ---
 # sonic-pi-j17f
 title: 'Task P2: LSP client correctness batch (reply ids, error replies, stderr reset, capability settle, version guard)'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T13:06:46Z
-updated_at: 2026-12-21T13:50:23Z
+updated_at: 2026-12-21T14:28:44Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-qavv
