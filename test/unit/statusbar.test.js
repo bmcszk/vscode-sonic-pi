@@ -468,32 +468,33 @@ test('showMixerQuickPick is non-reentrant: second dispatch while first awaits co
 		return Promise.resolve(undefined)
 	}
 
-	// Fire both calls concurrently
-	const p1 = (async () => {
-		quickPickAction = 'drive'
-		await bar.showMixerQuickPick()
-		firstCallDone = true
-	})()
-	// The second call should see inFlight and return immediately without opening another box
-	const p2 = (async () => {
-		quickPickAction = 'drive'
-		await bar.showMixerQuickPick()
-		secondCallDone = true
-	})()
+	try {
+		// when both calls are fired concurrently
+		const p1 = (async () => {
+			quickPickAction = 'drive'
+			await bar.showMixerQuickPick()
+			firstCallDone = true
+		})()
+		// The second call should see inFlight and return immediately without opening another box
+		const p2 = (async () => {
+			quickPickAction = 'drive'
+			await bar.showMixerQuickPick()
+			secondCallDone = true
+		})()
 
-	// Allow the first input box to resolve with '2'
-	firstInputBoxResolve('2')
-	await p1
-	await p2
+		// Allow the first input box to resolve with '2'
+		firstInputBoxResolve('2')
+		await p1
+		await p2
 
-	// then
-	assert.strictEqual(firstCallDone, true, 'first call completes')
-	assert.strictEqual(secondCallDone, true, 'second call returns (does not hang)')
-	assert.deepStrictEqual(sentDrive, [2], 'exactly one setDrive call with 2')
-
-	// Restore
-	vscodeStub.window.showInputBox = originalShowInputBox
-	bar.dispose()
+		// then
+		assert.strictEqual(firstCallDone, true, 'first call completes')
+		assert.strictEqual(secondCallDone, true, 'second call returns (does not hang)')
+		assert.deepStrictEqual(sentDrive, [2], 'exactly one setDrive call with 2')
+	} finally {
+		vscodeStub.window.showInputBox = originalShowInputBox
+		bar.dispose()
+	}
 })
 
 test('stopping the server clears the stale Link tempo state and hides the item', () => {

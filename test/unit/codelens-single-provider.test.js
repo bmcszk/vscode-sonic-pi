@@ -102,6 +102,7 @@ const FIRST_BLOCK_TEXT = 'live_loop :a do\n  play 60\nend'
 const document = { languageId: 'sonic-pi', uri: { scheme: 'file' }, getText: () => THREE_BLOCK_TEXT }
 
 const activateExtension = async () => {
+	registered.codeLenses.length = 0
 	const extension = require('../../out/extension.js')
 	await extension.activate({
 		subscriptions: [],
@@ -110,11 +111,16 @@ const activateExtension = async () => {
 	})
 }
 
+const freshProvider = async () => {
+	await activateExtension()
+	return registered.codeLenses[0]
+}
+
 const titles = (provider) => provider.provideCodeLenses(document).map((lens) => lens.command.title)
 
 const tests = {
 	async 'activation registers exactly one CodeLensProvider for sonic-pi'() {
-		// given: a fresh module graph
+		// given: a fresh activation
 		// when: the extension activates (its runner activation included)
 		await activateExtension()
 
@@ -127,8 +133,8 @@ const tests = {
 	},
 
 	async 'the single provider renders one Run/Stop pair and one Run cell plus Mute per block'() {
-		// given: the one registered provider
-		const provider = registered.codeLenses[0]
+		// given: a fresh activation's one registered provider
+		const provider = await freshProvider()
 
 		// when: it lenses a two-block document
 		// then: every row appears exactly once
@@ -143,8 +149,8 @@ const tests = {
 	},
 
 	async 'muting through the provider flips the one rendered mute row'() {
-		// given: the one registered provider
-		const provider = registered.codeLenses[0]
+		// given: a fresh activation's one registered provider
+		const provider = await freshProvider()
 
 		// when: the mute lens path records the first block as muted
 		provider.mute('file://0:' + FIRST_BLOCK_TEXT, FIRST_BLOCK_TEXT)
