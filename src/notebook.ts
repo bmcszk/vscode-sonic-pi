@@ -340,14 +340,11 @@ export class NotebookController {
 	// on unbound ports and the cell spins forever, so every notebook play boots first and waits.
 	// Launch mode never is left alone: the user starts the server themselves, and one notice tells
 	// them why nothing is playing.
-	private takeoverNoticeShown = false
-
 	private async ensureServerReady(): Promise<boolean> {
 		if (!isReceiving()) {
 			// Another window owns the daemon's reply port: runs sent from here would execute
 			// but this window could never see Starts/Completions, so cells would spin forever.
 			// Take ownership instead: daemon exits cleanly, fresh daemon boots (this window binds).
-			this.takeoverNoticeShown = true
 			if (!(await takeOverConnection())) {
 				void vscode.window.showErrorMessage(
 					'Sonic Pi: another VS Code window owns the Sonic Pi server, and this window could not take it over. ' +
