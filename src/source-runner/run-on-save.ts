@@ -10,14 +10,14 @@ interface SavedDocument {
 
 type WholeFileRunner = { runCode: (code: string) => void }
 
-export function documentCanAutoRunOnSave(document: SavedDocument): boolean {
+function documentCanAutoRunOnSave(document: SavedDocument): boolean {
 	if (document.languageId !== 'sonic-pi') {
 		return false
 	}
 	return document.uri?.scheme !== 'vscode-notebook-cell'
 }
 
-export function runDocumentWholeFileOnSave(main: WholeFileRunner, document: SavedDocument): boolean {
+function runDocumentWholeFileOnSave(main: WholeFileRunner, document: SavedDocument): boolean {
 	if (!documentCanAutoRunOnSave(document)) {
 		return false
 	}
