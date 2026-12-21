@@ -324,15 +324,15 @@ const tests = {
 		await flush()
 		await flush()
 
-		// then one session stop precedes the two per-block runs
+		// then exactly one session stop precedes the two per-block runs
 		const addresses = sender.sent.map((m) => m.address)
-		const stopIdx = addresses.indexOf('/stop-all-jobs')
+		const stopIndices = addresses.map((a, i) => (a === '/stop-all-jobs' ? i : -1)).filter((i) => i !== -1)
 		const runCodeIndices = addresses.map((a, i) => (a === '/run-code' ? i : -1)).filter((i) => i !== -1)
 
-		assert.ok(stopIdx !== -1, 'stop-all-jobs must be sent before per-block runs')
+		assert.strictEqual(stopIndices.length, 1, 'exactly one /stop-all-jobs for the whole-file run')
 		assert.strictEqual(runCodeIndices.length, 2, 'two per-block runs must follow')
-		assert.ok(stopIdx < runCodeIndices[0], 'stop must come before first run-code')
-		assert.ok(stopIdx < runCodeIndices[1], 'stop must come before second run-code')
+		assert.ok(stopIndices[0] < runCodeIndices[0], 'stop must come before first run-code')
+		assert.ok(stopIndices[0] < runCodeIndices[1], 'stop must come before second run-code')
 	},
 
 	async 'runReplacesSession=false does not send stop-all-jobs, only per-block runs'() {
