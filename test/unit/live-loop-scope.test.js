@@ -26,7 +26,7 @@ const test = async () => {
 		const store = new LiveLoopScopeStore()
 		store.apply(push('drums', 3))
 		store.apply(push('bass', 9))
-		store.end('drums')
+		store.end('drums', 1)
 		assert.deepStrictEqual(
 			store.list().map((entry) => entry.name),
 			['bass'],
@@ -52,8 +52,23 @@ const test = async () => {
 	{
 		const store = new LiveLoopScopeStore()
 		store.apply(push('drums', 3))
-		assert.doesNotThrow(() => store.end('never-started'))
+		assert.doesNotThrow(() => store.end('never-started', 1))
 		assert.strictEqual(store.list().length, 1)
+	}
+
+	// the old thread's scope-ended must not delete the replacement job's entry
+	{
+		const store = new LiveLoopScopeStore()
+		store.apply(push('drums', 3, 1))
+		store.apply(push('drums', 42, 2))
+		store.end('drums', 1)
+		assert.deepStrictEqual(
+			store.list().map((entry) => [entry.name, entry.jobid, entry.line]),
+			[['drums', 2, 42]],
+			'a scope-ended from the old job leaves the replacement loop alive',
+		)
+		store.end('drums', 2)
+		assert.deepStrictEqual(store.list(), [], 'the matching job ends the loop')
 	}
 
 	// restart clears every badge

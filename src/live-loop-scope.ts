@@ -29,10 +29,11 @@ export class LiveLoopScopeStore {
 		return entry
 	}
 
-	// The daemon fires scope-ended from the loop thread's ensure block; an unknown name
-	// means the loop already ended (or a restart cleared it).
-	end(name: string): void {
-		this.entries.delete(name)
+	// The daemon fires scope-ended from the loop thread's ensure block; a replaced loop's
+	// old thread ends after the new push, so only the matching job may clear the entry.
+	end(name: string, jobid: number): void {
+		const entry = this.entries.get(name)
+		if (entry && entry.jobid === jobid) this.entries.delete(name)
 	}
 
 	clear(): void {

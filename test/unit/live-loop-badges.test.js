@@ -63,7 +63,7 @@ const test = async () => {
 		const store = new LiveLoopScopeStore()
 		store.apply(push('drums', 1))
 		const text = ['live_loop :drums do', '  sleep 1', 'end'].join('\n')
-		store.end('drums')
+		store.end('drums', 1)
 		assert.deepStrictEqual(badgeDecorations(store, text), [])
 	}
 

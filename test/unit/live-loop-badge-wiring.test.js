@@ -10,6 +10,7 @@ const Module = require('module')
 const { EventEmitter } = require('events')
 
 const createdDecorationTypes = []
+const textChangeListeners = []
 
 const vscodeStub = {
 	EventEmitter,
@@ -18,6 +19,17 @@ const vscodeStub = {
 			this.start = { line: startLine, character: startCharacter }
 			this.end = { line: endLine, character: endCharacter }
 		}
+	},
+	workspace: {
+		onDidChangeTextDocument: (listener) => {
+			textChangeListeners.push(listener)
+			return {
+				dispose: () => {
+					const index = textChangeListeners.indexOf(listener)
+					if (index !== -1) textChangeListeners.splice(index, 1)
+				},
+			}
+		},
 	},
 	window: {
 		createTextEditorDecorationType: (options) => {
@@ -58,6 +70,7 @@ const fakeEditor = ({ languageId = 'sonic-pi', text = CODE, uri = 'file:///loop.
 
 const decoratorWith = (editors) => {
 	createdDecorationTypes.length = 0
+	textChangeListeners.length = 0
 	const store = new LiveLoopScopeStore()
 	const decorator = new LiveLoopBadgeDecorator({ store, visibleEditors: () => editors })
 	return { store, decorator }
@@ -78,6 +91,38 @@ const tests = {
 		assert.strictEqual(decorations.length, 1)
 		assert.strictEqual(decorations[0].renderOptions.before.contentText, '♪ :drums')
 		assert.strictEqual(decorations[0].range.start.line, 0, 'header line 1 is editor line 0')
+	},
+
+	'the badge decoration range spans the header line so editor edits track it'() {
+		// given a loop badged on the visible editor
+		const editor = fakeEditor()
+		const { store, decorator } = decoratorWith([editor])
+		store.apply(push('drums', 1))
+		decorator.refresh()
+		// when the decoration is inspected
+		const [decoration] = editor.lastDecorations()
+		// then its range covers the whole header line, not a zero-width point
+		assert.strictEqual(decoration.range.start.character, 0)
+		assert.strictEqual(decoration.range.end.line, 0)
+		assert.strictEqual(decoration.range.end.character, 'live_loop :drums do'.length)
+	},
+
+	'a document edit repaints the badge on its moved header line'() {
+		// given a badged loop on the visible editor
+		const editor = fakeEditor()
+		let text = CODE
+		editor.document.getText = () => text
+		const { store, decorator } = decoratorWith([editor])
+		store.apply(push('drums', 1))
+		decorator.refresh()
+		assert.strictEqual(editor.lastDecorations()[0].range.start.line, 0)
+		// when a line is inserted above the loop header
+		text = ['# intro', CODE].join('\n')
+		for (const listener of [...textChangeListeners]) {
+			listener({ document: editor.document, contentChanges: [] })
+		}
+		// then the badge is repainted onto the new header row
+		assert.strictEqual(editor.lastDecorations()[0].range.start.line, 1)
 	},
 
 	'the decoration type carries the badge styling once, not per paint'() {
@@ -112,7 +157,7 @@ const tests = {
 		decorator.refresh()
 		assert.strictEqual(editor.lastDecorations().length, 1)
 		// when the loop thread ends
-		store.end('drums')
+		store.end('drums', 1)
 		decorator.refresh()
 		// then the badge is gone
 		assert.deepStrictEqual(editor.lastDecorations(), [])
