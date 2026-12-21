@@ -110,6 +110,7 @@ class FakeOsc {
 		this.handlers.set(address, callback)
 	}
 	send() {}
+	close() {}
 	fire(address, args) {
 		const callback = this.handlers.get(address)
 		if (!callback) throw new Error(`no handler for ${address}`)

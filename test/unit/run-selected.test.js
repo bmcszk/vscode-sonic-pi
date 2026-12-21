@@ -142,6 +142,7 @@ const vscodeStub = {
 		onDidSaveTextDocument: () => disposable(),
 		onDidCloseTextDocument: () => disposable(),
 		workspaceFolders: [],
+		textDocuments: [],
 		registerTextDocumentContentProvider: () => disposable(),
 		registerNotebookSerializer: () => disposable(),
 		visibleTextEditors: [],

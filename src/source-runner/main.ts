@@ -40,7 +40,6 @@ import {
 	takeOverRoute,
 	DaemonExitRoute,
 } from '../attach'
-import { classifyReplyPortHolder, holderSubject } from '../port-holder'
 import { shouldAutoStartGamepad, shouldAutoStartMidi } from '../midi'
 import { Range, TextEditor, window } from 'vscode'
 import { registerOscHandlers } from './osc-handlers'
@@ -98,14 +97,13 @@ export class Main {
 	guiSendToServerPort!: number
 	daemonPort!: number
 	guiListenToServerPort!: number
-	serverListenToGuiPort!: number
 	serverOscCuesPort!: number
-	serverSendToGuiPort!: number
-	scsynthPort!: number
-	scsynthSendPort!: number
 	portsInitalized: Promise<OscSender>
 	portsInitalizedResolver!: (sender: OscSender) => void
+	private sendQueueSender: OscSender | undefined
+	private oscReceiver: OSC | undefined
 	keepAliveTimer: ReturnType<typeof setInterval> | undefined
+	private keepAliveSender: OscSender | undefined
 	private keepAliveFailures = 0
 	// Daemon-audio needs its own socket (keepalive errors declare death), cached per port.
 	private daemonSender: OscSender | undefined
@@ -137,9 +135,6 @@ export class Main {
 	endedRuns = new Set<number>()
 	// The runtime announced /spider/ready for this generation: a duplicate push changes nothing.
 	runtimeReady = false
-	// A graceful /exit went out to a daemon this window still owned: its /exited push then
-	// reports a shutdown the stop or restart has already accounted for, so it fires no state.
-	daemonExitRequested = false
 	// The push during a graceful shutdown reported the stop itself: the restart's own report
 	// would be the same transition a second time.
 	private shutdownReported = false
@@ -191,8 +186,6 @@ export class Main {
 	private initializeOutputChannels() {
 		this.cuesOutput = vscode.window.createOutputChannel('Sonic Pi Cues')
 		this.logOutput = vscode.window.createOutputChannel('Sonic Pi Log')
-		this.cuesOutput.show()
-		this.logOutput.show()
 	}
 	private initializePaths() {
 		this.platform = os.platform()
@@ -238,13 +231,7 @@ export class Main {
 		this.daemonPort = -1
 		this.guiSendToServerPort = -1
 		this.guiListenToServerPort = -1
-
-		this.serverListenToGuiPort = -1
 		this.serverOscCuesPort = -1
-		this.serverSendToGuiPort = -1
-
-		this.scsynthPort = -1
-		this.scsynthSendPort = -1
 
 		if (!fs.existsSync(this.logPath)) {
 			fs.mkdirSync(this.logPath, { recursive: true })
@@ -429,7 +416,7 @@ export class Main {
 		this.guiListenToServerPort = ports.listenFromServerPort
 		this.serverOscCuesPort = ports.oscCuesPort
 		this.guiUuid = ports.token
-		this.portsInitalizedResolver(new OscSender(ports.sendToServerPort))
+		this.armSendQueue(ports.sendToServerPort)
 		this.replaceCueBenchSender(this.serverOscCuesPort)
 	}
 
@@ -446,11 +433,13 @@ export class Main {
 	}
 
 	setupOscReceiver() {
-		registerOscHandlers(this)
+		this.oscReceiver?.close()
+		this.oscReceiver = registerOscHandlers(this)
 	}
 
 	private getDaemonSender() {
 		if (!this.daemonSender || this.daemonSenderPort !== this.daemonPort) {
+			this.daemonSender?.dispose()
 			this.daemonSenderPort = this.daemonPort
 			this.daemonSender = new OscSender(this.daemonPort)
 		}
@@ -481,6 +470,7 @@ export class Main {
 		this.clearKeepAlive()
 		this.keepAliveFailures = 0
 		const daemonSender = new OscSender(this.daemonPort)
+		this.keepAliveSender = daemonSender
 		daemonSender.onError(() => {
 			this.keepAliveFailures++
 			if (this.keepAliveFailures >= Main.KEEPALIVE_FAILURE_LIMIT) {
@@ -504,7 +494,7 @@ export class Main {
 		this.serverStarted = false
 		this.liveJobs.clear()
 		this.pendingRunCells = []
-		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		this.resetSendQueue()
 		this.log('Lost contact with the Sonic Pi daemon - the next play boots a fresh server.')
 		// The item's server state is the only thing telling a user the mixer is live: a dead
 		// daemon left claiming 'running' keeps a volume control that writes to a corpse.
@@ -525,12 +515,14 @@ export class Main {
 	}
 
 	private clearKeepAlive(): boolean {
-		if (!this.keepAliveTimer) {
-			return false
+		const wasRunning = this.keepAliveTimer !== undefined
+		if (this.keepAliveTimer) {
+			clearInterval(this.keepAliveTimer)
+			this.keepAliveTimer = undefined
 		}
-		clearInterval(this.keepAliveTimer)
-		this.keepAliveTimer = undefined
-		return true
+		this.keepAliveSender?.dispose()
+		this.keepAliveSender = undefined
+		return wasRunning
 	}
 
 	async startRubyServer(): Promise<void> {
@@ -558,11 +550,10 @@ export class Main {
 
 				this.daemonPort = ports.daemonPort
 				this.guiListenToServerPort = ports.guiListenToServerPort
-				this.serverSendToGuiPort = ports.serverSendToGuiPort
 				const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
 				this.serverOscCuesPort = cuesPort
 				this.guiUuid = ports.token
-				this.portsInitalizedResolver(new OscSender(this.serverSendToGuiPort))
+				this.armSendQueue(ports.serverSendToGuiPort)
 				this.replaceCueBenchSender(cuesPort)
 
 				settled.value = true
@@ -602,9 +593,6 @@ export class Main {
 		try {
 			this.onServerRestart.fire()
 			if (this.daemonProcess) {
-				// Flag BEFORE the first await: the old daemon's /exited push can land inside this
-				// method's first yield, so it must read as an accounted shutdown.
-				this.daemonExitRequested = true
 				await this.shutdownManagedDaemon()
 			}
 			this.serverStarted = false
@@ -620,6 +608,7 @@ export class Main {
 	// Shut the whole backend down: stop playing runs, then retire the daemon like restartServer
 	// does, but without booting a fresh one.
 	async stopServer(): Promise<void> {
+		this.clearKeepAlive()
 		this.stopAllJobs()
 		if (this.daemonProcess) {
 			await this.shutdownManagedDaemon()
@@ -631,7 +620,11 @@ export class Main {
 
 	// Re-arm the queue, clear generation flags; the transition is reported once.
 	private reportDaemonRetired(): void {
-		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		this.clearKeepAlive()
+		this.resetSendQueue()
+		this.daemonSender?.dispose()
+		this.daemonSender = undefined
+		this.daemonSenderPort = -1
 		this.midiAutoStartSent = false
 		this.gamepadAutoStartSent = false
 		this.runtimeReady = false
@@ -643,7 +636,6 @@ export class Main {
 	private async shutdownManagedDaemon(): Promise<void> {
 		const daemon = this.daemonProcess
 		if (!daemon) return
-		this.daemonExitRequested = true
 		this.shutdownReported = false
 		// /exit rides the OLD queue; the re-arm BEFORE the wait sends mid-wait runs to the
 		// next generation instead of the dying sender.
@@ -655,7 +647,6 @@ export class Main {
 		)
 		const left = new Promise<void>((resolve) => daemon.once('exit', () => resolve()))
 		await Promise.race([left, deadline])
-		this.daemonExitRequested = false
 		if (daemon.exitCode !== null || daemon.signalCode !== null) return
 		this.logOutput.appendLine(
 			`The Sonic Pi daemon did not exit within ${Main.GRACEFUL_EXIT_DEADLINE_MS}ms - killing it`,
@@ -692,6 +683,19 @@ export class Main {
 		})
 	}
 
+	private armSendQueue(port: number) {
+		this.sendQueueSender?.dispose()
+		this.sendQueueSender = new OscSender(port)
+		this.portsInitalizedResolver(this.sendQueueSender)
+	}
+
+	private resetSendQueue() {
+		const previous = this.sendQueueSender
+		this.sendQueueSender = undefined
+		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		if (previous) queueMicrotask(() => previous.dispose())
+	}
+
 	// Another window won the reply-port bind: ask its daemon to exit cleanly and boot a fresh
 	// generation owned by this window (port+token live in the booter log when not managed here).
 	async takeOverConnection(): Promise<boolean> {
@@ -707,7 +711,7 @@ export class Main {
 		// Reset the ownership state first (flag down, send queue re-armed), then boot a fresh
 		// generation owned by this window.
 		this.serverStarted = false
-		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		this.resetSendQueue()
 		this.daemonPort = -1
 		this.stopKeepAlive()
 		await this.startServer()
@@ -732,30 +736,6 @@ export class Main {
 	// The daemon booter's shared log under the user's home (paths.rb's log dir).
 	private daemonLogPath(): string {
 		return path.join(os.homedir(), '.sonic-pi', 'log', 'daemon.log')
-	}
-
-	// Another VS Code window attached to the same server wins the reply-port bind
-	// (EADDRINUSE). This host would send runs that execute but never see replies.
-	private onReplyPortTaken() {
-		this.receiving = false
-		const subject = holderSubject(classifyReplyPortHolder(this.guiListenToServerPort))
-		this.logOutput.appendLine(
-			subject +
-				" is showing the run logs. Your window's Play will still sound. To bring the logs here: " +
-				'press Play again - it takes over the connection.',
-		)
-		this.logOutput.appendLine(
-			'To move the logs to THIS window: close ' +
-				(subject === 'The Sonic Pi app'
-					? 'the Sonic Pi app (or restart its connection)'
-					: 'the other ' +
-						(subject === 'Another VS Code window' ? 'window (or its Sonic Pi tab)' : 'program') +
-						', then press Play to take over the connection.'),
-		)
-		this.logOutput.appendLine(
-			'(technical detail: reply port ' + this.guiListenToServerPort + ' was already bound)',
-		)
-		this.onReceiverFailed.fire()
 	}
 
 	// The daemon numbers a fragment run's flashes and errors from the first line it was given, so the

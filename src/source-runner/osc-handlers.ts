@@ -38,9 +38,6 @@ export interface OscHandlerHost {
 	serverStarted: boolean
 	// Set when the runtime announced /spider/ready; a duplicate ready must be a no-op.
 	runtimeReady: boolean
-	// A stop or restart already asked this daemon to exit: its /exited push then reports a
-	// shutdown the window has accounted for, not a second transition.
-	daemonExitRequested: boolean
 	// True when nobody has reported this shutdown yet; a state push claims it once.
 	consumeShutdownReport(): boolean
 	onServerState: { fire(value: 'stopped' | 'starting' | 'running'): void }
@@ -63,7 +60,7 @@ export interface OscHandlerHost {
 		| undefined
 }
 
-export const registerOscHandlers = (host: OscHandlerHost): void => {
+export const registerOscHandlers = (host: OscHandlerHost): OSC => {
 	// exclusive: true -> a second window's bind fails with EADDRINUSE instead of
 	// (SO_REUSEADDR) both binding and Linux flipping packet delivery between
 	// binders mid-session. Ownership becomes deterministic and detectable.
@@ -148,6 +145,7 @@ export const registerOscHandlers = (host: OscHandlerHost): void => {
 	registerLiveLoopScopeHandlers(host, osc)
 	registerLifecycleHandlers(host, osc)
 	registerLogErrorHandler(host, osc)
+	return osc
 }
 
 // Live daemon runs: jobId -> workspace string. The workspace is how a run maps back

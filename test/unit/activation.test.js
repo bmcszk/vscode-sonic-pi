@@ -10,6 +10,7 @@ const { EventEmitter } = require('events')
 const registeredCommands = []
 const handlers = {}
 const subscriptions = []
+let outputChannelShows = 0
 
 const vscodeStub = {
 	EventEmitter: class {
@@ -31,7 +32,9 @@ const vscodeStub = {
 		createOutputChannel: () => ({
 			append() {},
 			appendLine() {},
-			show() {},
+			show() {
+				outputChannelShows++
+			},
 			dispose() {},
 		}),
 		createTextEditorDecorationType: () => ({}),
@@ -117,11 +120,17 @@ const tests = {
 
 	async 'extension activates without throwing and registers core commands'() {
 		const extension = require('../../out/extension.js')
+		outputChannelShows = 0
 		await extension.activate({
 			subscriptions,
 			extensionUri: { fsPath: '/tmp' },
 			asAbsolutePath: (rel) => '/tmp/' + rel,
 		})
+		assert.strictEqual(
+			outputChannelShows,
+			0,
+			'activation must not pop the Output pane before a server exists',
+		)
 		for (const id of [
 			'vscode-sonic-pi.run',
 			'vscode-sonic-pi.stop',

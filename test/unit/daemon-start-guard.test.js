@@ -22,6 +22,7 @@ class FakeOscSender {
 	send(message) {
 		this.sent.push(message)
 	}
+	dispose() {}
 }
 
 const vscodeStub = {
