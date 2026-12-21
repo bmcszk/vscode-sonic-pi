@@ -134,14 +134,11 @@ const frontSonicPiDocument = (): string | undefined => {
 const flashDocks = new FlashDocks(frontSonicPiDocument)
 
 // The flash target of a run: a tracked notebook run compares the flashed line with the active cell
-// editor, while a file run paints file-absolute lines of the document its dock names.
+// editor, while an untracked file run paints file-absolute lines.
 export const flashTargetFor = (workspace: string, line: number): FlashPaint => {
-	const document = notebookFlashMap.isTracking()
-		? vscode.window.activeTextEditor?.document.uri.toString()
-		: flashDocks.documentOf(workspace)
-	const paint = flashPaintFor(notebookFlashMap, workspace, document, line)
-	if (paint.kind === 'none' && !notebookFlashMap.isTracking()) return { kind: 'file', line }
-	return paint
+	if (!notebookFlashMap.isTracking()) return { kind: 'file', line }
+	const document = vscode.window.activeTextEditor?.document.uri.toString()
+	return flashPaintFor(notebookFlashMap, workspace, document, line)
 }
 
 // The live-run map fills from the daemon's pushes, so it is readable without a lens: the
