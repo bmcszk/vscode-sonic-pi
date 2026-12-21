@@ -1,10 +1,12 @@
 ---
 # sonic-pi-dfpp
 title: 'Task: notebook takeoverNoticeShown is a dead written-never-read field (pi-lens hint)'
-status: draft
+status: completed
 type: task
+priority: normal
 created_at: 2026-12-21T20:03:17Z
-updated_at: 2026-12-21T20:03:17Z
+updated_at: 2026-12-21T20:56:40Z
+parent: sonic-pi-yo74
 ---
 
 ## Finding (pi-lens LSP diagnostics pass on merged master 906b77e)
@@ -19,3 +21,15 @@ Delete the field + the .350 assignment (dead state), or implement the once-only 
 
 [ ] grep takeoverNoticeShown -> zero matches (or the once-only notice with a unit test)
 [ ] npm test green
+
+## Skills for coder
+
+- /home/blaze/.pi/agent/skills/coding-rules/SKILL.md (comments none by default; dead code deleted)
+- /home/blaze/.agents/skills/ponytail/SKILL.md (smallest complete change: delete the field, do not implement once-gating)
+
+## Proof of Work
+
+- Before (worker): grep -rn takeoverNoticeShown src/ test/ = 2 writes (src/notebook.ts:343 declaration, :350 assignment); after = zero matches.
+- Fix (b0fd5ae, parent-reviewed + merged via PR #6, https://github.com/bmcszk/vscode-sonic-pi/pull/6): dead field + assignment deleted from src/notebook.ts; comments stay accurate (the promised once-only notice is the live notRunningNoticeShown mechanism at :177, read-gated at :358 - parent-verified); no behavior change, no gating added.
+- Gates (worker + parent on merged master 1bd70eb): tsc clean; unit battery 63/63; lint 0 issues; format clean; master CI success on the landing run.
+- Residual: none.
