@@ -314,6 +314,7 @@ function createExtensionHost({ settings, documentPath, documentText }) {
 			},
 			registerCompletionItemProvider: () => disposable(),
 			registerHoverProvider: () => disposable(),
+			registerDefinitionProvider: () => disposable(),
 			createDiagnosticCollection: () => new StubDiagnosticCollection(),
 		},
 		notebooks: {

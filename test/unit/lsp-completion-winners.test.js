@@ -115,21 +115,26 @@ const tests = {
 		)
 	},
 
-	async 'activation leaves exactly one static hover provider before any .pi document opens'() {
+	async 'activate() wires the hover/definition providers through the LSP client'() {
 		// given: the activation from the previous test
 		// when: no .pi document has opened (no boot listener fired)
 
-		// then: the static Sonic Pi hover provider is registered exactly once and the LSP
-		// registrar has added no definition provider (that happens only on first .pi open)
+		// then: the static hover provider plus the LSP pass-through hover and definition
+		// providers are registered at activation
 		assert.strictEqual(
 			registered.hovers.length,
-			1,
-			`expected 1 hover provider, got ${registered.hovers.length}`,
+			2,
+			`expected 2 hover providers (static + LSP), got ${registered.hovers.length}`,
 		)
 		assert.strictEqual(
 			registered.definitions.length,
-			0,
-			`expected 0 definition providers before boot, got ${registered.definitions.length}`,
+			1,
+			`expected 1 LSP definition provider, got ${registered.definitions.length}`,
+		)
+		assert.strictEqual(
+			typeof registered.definitions[0]?.provideDefinition,
+			'function',
+			'definition provider forwards provideDefinition',
 		)
 	},
 }

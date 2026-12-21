@@ -124,6 +124,7 @@ const vscodeStub = {
 	languages: {
 		registerCompletionItemProvider: () => ({ dispose() {} }),
 		registerHoverProvider: () => ({ dispose() {} }),
+		registerDefinitionProvider: () => ({ dispose() {} }),
 		registerCodeLensProvider: () => ({ dispose() {} }),
 		createDiagnosticCollection: () => ({ set() {}, delete() {}, clear() {}, dispose() {} }),
 	},

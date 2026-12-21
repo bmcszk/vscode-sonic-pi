@@ -73,6 +73,7 @@ const vscodeStub = {
 		registerCodeLensProvider: () => ({ dispose() {} }),
 		registerCompletionItemProvider: () => ({ dispose() {} }),
 		registerHoverProvider: () => ({ dispose() {} }),
+		registerDefinitionProvider: () => ({ dispose() {} }),
 		// Ruby LSP diagnostics controller creates one named collection at activate time.
 		createDiagnosticCollection: () => ({
 			set() {},
