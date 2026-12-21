@@ -59,7 +59,7 @@ const runningMain = () => {
 	const logs = []
 	main.onServerState.event((state) => states.push(state))
 	main.setupOscReceiver()
-	main.portsInitalizedResolver(fakeOsc())
+	main.portsInitializedResolver(fakeOsc())
 	main.log = (line) => logs.push(line)
 	return { main, states, logs }
 }

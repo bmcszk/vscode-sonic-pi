@@ -57,7 +57,7 @@ const setup = async () => {
 	main.serverStarted = true
 	main.guiUuid = 'test-uuid'
 	main.setupOscReceiver()
-	main.portsInitalizedResolver(fakeOsc())
+	main.portsInitializedResolver(fakeOsc())
 	await flush()
 	fakeOsc().sent.length = 0
 	return main

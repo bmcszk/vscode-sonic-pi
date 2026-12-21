@@ -61,7 +61,7 @@ const wiredMain = () => {
 	main.serverStarted = true
 	main.guiUuid = 42
 	main.setupOscReceiver()
-	main.portsInitalizedResolver(fakeOsc())
+	main.portsInitializedResolver(fakeOsc())
 	return main
 }
 

@@ -215,13 +215,13 @@ const switchToDaemonPorts = (main, stdoutLines) => {
 // swallow the send and /exit would never reach the stand-in).
 const resolveSendPort = (main, serverSendToGuiPort) => {
 	main.serverSendToGuiPort = Number(serverSendToGuiPort)
-	main.portsInitalizedResolver(new FakeOscSender(main.serverSendToGuiPort))
+	main.portsInitializedResolver(new FakeOscSender(main.serverSendToGuiPort))
 }
 
 const newMain = () => {
 	const main = new Main()
 	main.spiderServerScanner = () => undefined
-	main.portsInitalized = new Promise((r) => (main.portsInitalizedResolver = r))
+	main.portsInitialized = new Promise((r) => (main.portsInitializedResolver = r))
 	// A fresh boot inside a test must not reach the machine's real Sonic Pi install (CI has
 	// none: the real launcher path made the fresh boot exit 1 there). The restart's fresh
 	// boot gets a stand-in announced exactly like bootedMain announces one.

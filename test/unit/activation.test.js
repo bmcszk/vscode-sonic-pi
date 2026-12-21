@@ -225,7 +225,7 @@ const tests = {
 		const runner = require('../../out/source-runner/extension.js')
 		const main = runner.getMainForTest()
 		const sent = []
-		main.portsInitalizedResolver({ send: (message) => sent.push(message), dispose() {} })
+		main.portsInitializedResolver({ send: (message) => sent.push(message), dispose() {} })
 		main.serverStarted = true
 		main.onSessionBpm.fire(120)
 		let inputBoxes = 0
