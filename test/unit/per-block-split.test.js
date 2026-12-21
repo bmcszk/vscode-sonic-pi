@@ -359,6 +359,45 @@ const tests = {
 		assert.strictEqual(runCodeCount, 2, 'two per-block runs still sent')
 	},
 
+	async 'safeMode prefixes every per-block run and keeps the block padding line count'() {
+		// given a booted runner with safe mode on
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 15)
+		main.config.safeMode = () => true
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		// when a whole-file run with two playable blocks is sent
+		main.runCode(DOC_TWO_BLOCKS)
+		await flush()
+		await flush()
+
+		// then each block payload carries the prefix at line 0 and its pad lines after it
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodes.length, 2, 'two per-block runs carry the prefix')
+		const docLines = DOC_TWO_BLOCKS.split('\n')
+		for (const [index, blockFirstLine] of [
+			[0, 'live_loop :a do'],
+			[1, 'live_loop :b do'],
+		]) {
+			const lines = runCodes[index].args[1].split('\n')
+			assert.strictEqual(
+				lines[0],
+				'use_arg_checks true #__nosave__ set by Qt GUI user preferences.',
+				`block ${index} payload must start with the safe-mode prefix`,
+			)
+			const body = lines.slice(1)
+			const padLines = body.findIndex((line) => line !== '#')
+			const expectedLine = docLines.indexOf(blockFirstLine)
+			assert.strictEqual(
+				padLines,
+				expectedLine,
+				`block ${index} must keep ${expectedLine} pad lines after the prefix, got ${padLines}`,
+			)
+			assert.strictEqual(body[padLines], blockFirstLine, `block ${index} follows its pad lines`)
+		}
+	},
 	async 'cell run (with cells arg) is NOT split - only whole-file runs split'() {
 		// given a booted runner with a recording sender
 		const main = new Main()
