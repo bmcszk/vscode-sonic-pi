@@ -67,6 +67,7 @@ class FakeOscSender {
 	send(message) {
 		this.sent.push(message)
 	}
+	dispose() {}
 }
 FakeOscSender.prototype.errorHandlers = []
 

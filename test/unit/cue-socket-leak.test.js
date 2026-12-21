@@ -8,6 +8,7 @@ class FakeOscSender {
 	constructor() {}
 	onError() {}
 	send() {}
+	dispose() {}
 }
 
 const vscodeStub = {

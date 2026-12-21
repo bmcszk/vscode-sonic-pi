@@ -33,6 +33,7 @@ class FakeOscSender {
 		this.errorHandlers.push(callback)
 	}
 	send() {}
+	dispose() {}
 }
 
 const vscodeStub = {

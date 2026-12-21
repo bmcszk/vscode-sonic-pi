@@ -13,13 +13,18 @@ class FakeOscSender {
 	constructor(port) {
 		this.port = port
 		this.sent = []
+		this.disposed = false
 		oscSenders.push(this)
 	}
 	onError(callback) {
 		this.errorHandlers.push(callback)
 	}
 	send(message) {
+		if (this.disposed) return
 		this.sent.push(message)
+	}
+	dispose() {
+		this.disposed = true
 	}
 }
 FakeOscSender.prototype.errorHandlers = []
@@ -83,6 +88,7 @@ const tests = {
 
 		assert.strictEqual(main.serverStarted, false, 'a dead daemon must not keep the server-alive claim')
 		assert.strictEqual(main.keepAliveTimer, undefined, 'keepalive stops once the daemon is declared dead')
+		assert.strictEqual(keepaliveSender.disposed, true, 'the dead keepalive socket is closed')
 	},
 	async 'two failures keep the server claim (a single hiccup is not death)'() {
 		oscSenders.length = 0
@@ -97,6 +103,55 @@ const tests = {
 		for (const handler of keepaliveSender.errorHandlers) handler(new Error('send ECONNREFUSED'))
 
 		assert.strictEqual(main.serverStarted, true, 'two failures are not yet death')
+	},
+	async 'stopping the server tears down the keepalive timer and its socket'() {
+		oscSenders.length = 0
+		const main = new Main()
+		main.serverStarted = true
+		main.daemonPort = 33355
+		main.guiUuid = 'test-uuid'
+		main.startKeepAlive()
+		const keepaliveSender = oscSenders[oscSenders.length - 1]
+		assert.notStrictEqual(main.keepAliveTimer, undefined, 'precondition: keepalive is running')
+
+		await main.stopServer()
+
+		assert.strictEqual(main.keepAliveTimer, undefined, 'a deliberate stop clears the keepalive timer')
+		assert.strictEqual(keepaliveSender.disposed, true, 'a deliberate stop closes the keepalive socket')
+	},
+	async 'stopping the server delivers /exit before disposing the send queue socket'() {
+		oscSenders.length = 0
+		const main = new Main()
+		main.applySpiderPorts({
+			sendToServerPort: 4555,
+			listenFromServerPort: 4554,
+			oscCuesPort: 0,
+			token: 1,
+		})
+		main.daemonPort = 4555
+		main.guiUuid = 1
+		main.serverStarted = true
+		const sender = oscSenders[oscSenders.length - 1]
+		const daemonProcess = {
+			exitCode: null,
+			signalCode: null,
+			once(event, callback) {
+				setImmediate(() => {
+					daemonProcess.exitCode = 0
+					callback()
+				})
+			},
+			kill() {},
+		}
+		main.daemonProcess = daemonProcess
+
+		await main.stopServer()
+
+		assert.ok(
+			sender.sent.some((message) => message.address === '/exit'),
+			'/exit rides the old send queue before it is disposed',
+		)
+		assert.strictEqual(sender.disposed, true, 'the retired send queue socket is disposed')
 	},
 }
 
