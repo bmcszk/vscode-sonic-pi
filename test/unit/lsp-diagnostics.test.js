@@ -155,7 +155,7 @@ const makeServerScript = (responses) => {
 			'    const body = buffer.slice(bodyStart, bodyStart + length).toString()',
 			'    buffer = buffer.slice(bodyStart + length)',
 			'    const msg = JSON.parse(body)',
-			'    if (msg.method === "initialize") send({ id: msg.id, result: { capabilities: {} } })',
+			'    if (msg.method === "initialize") send({ id: msg.id, result: { capabilities: { diagnosticProvider: true, textDocumentSync: 1 } } })',
 			'    else if (msg.method === "textDocument/diagnostic") {',
 			'      FS.appendFileSync(MARKER_DIR + "/pulls.log", JSON.stringify(msg.params) + "\\n")',
 			'      send({ id: msg.id, result: { kind: "full", items: RESPONSES.items } })',
@@ -256,6 +256,8 @@ const main = async () => {
 	console.log('close-clears-diagnostics ok')
 	await runDebounce()
 	console.log('change-debounce-pulls-once ok')
+	await runVersionGuard()
+	console.log('version-guard-keeps-latest-pull ok')
 }
 
 const runCloseClears = async () => {
@@ -317,6 +319,55 @@ const runDebounce = async () => {
 
 	controller.dispose()
 	await client.dispose()
+}
+
+const runVersionGuard = async () => {
+	// given: a client whose diagnostic pulls stay pending until resolved by the test
+	const pulls = []
+	const fakeClient = {
+		request: (method, params) =>
+			new Promise((resolve) => pulls.push({ method, params, resolve })),
+		sendNotification: () => {},
+	}
+	const controller = new LspDiagnosticsController(fakeClient, { debounceMs: 10 })
+	const collection = fakeDiagnostics[fakeDiagnostics.length - 1]
+	const document = makeDocument('/tmp/version-guard.pi', 'sample :bd')
+	controller.start()
+	vscodeHandlers.onOpen(document)
+	await waitFor(() => pulls.length === 1, 'initial v1 pull')
+
+	// when: v2 is edited to v3 before v2's slow pull resolves
+	document.version = 2
+	document.setText('live_loop :x do\n  samp')
+	vscodeHandlers.onChange({ document, contentChanges: [{ text: 'live_loop :x do\n  samp' }] })
+	await waitFor(() => pulls.length === 2, 'debounced v2 pull')
+	document.version = 3
+	document.setText('live_loop :x do\n  sample :bd')
+	vscodeHandlers.onChange({
+		document,
+		contentChanges: [{ text: 'live_loop :x do\n  sample :bd' }],
+	})
+	await waitFor(() => pulls.length === 3, 'debounced v3 pull')
+
+	const item = (message) => ({
+		range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+		message,
+		severity: 1,
+		source: 'Ruby LSP',
+	})
+	pulls[2].resolve({ items: [item('v3 fresh')] })
+	await waitFor(
+		() => collection.byUri.get(document.uri.toString())?.[0]?.message === 'v3 fresh',
+		'v3 diagnostics published',
+	)
+	pulls[1].resolve({ items: [item('v2 stale')] })
+	await sleep(30)
+
+	// then: the stale v2 answer never overwrites the newer v3 diagnostics
+	const published = collection.byUri.get(document.uri.toString())
+	assert.equal(published.length, 1)
+	assert.equal(published[0].message, 'v3 fresh', 'version guard dropped the stale pull')
+	controller.dispose()
 }
 
 main()
