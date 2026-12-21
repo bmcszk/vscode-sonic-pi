@@ -1,11 +1,11 @@
 ---
 # sonic-pi-yshs
 title: 'Bug P1: mixer.test.js asserts the pre-wave-2 drive wire shape and exits 0 while printing FAIL'
-status: in-progress
+status: completed
 type: bug
 priority: high
 created_at: 2026-12-21T14:14:53Z
-updated_at: 2026-12-21T14:25:10Z
+updated_at: 2026-12-21T17:12:17Z
 parent: sonic-pi-hzc0
 ---
 
@@ -33,3 +33,10 @@ Update the two setDrive assertions to the wave-2 wire shape (derived amount + fl
 ## Skills for coder
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
+
+## Proof of Work
+
+- RED (worker): mixer.test.js printed 2 FAIL lines (stale raw-amp assertions vs the wave-2 derived amount) and exited 0; scratch copy with a broken assertion exited 1 only after the accounting fix, proving the suite can no longer lie.
+- Fix (f3d5a6a, parent-reviewed + merged): derived-amount + float-tag assertions; EventEmitter stub registers listeners so the last test actually runs; process.exitCode=1 in the catch.
+- Parent verification: merged suite green with ZERO FAIL lines; full battery now 63/63; zero FAIL lines in npm test output.
+- Residual: none.

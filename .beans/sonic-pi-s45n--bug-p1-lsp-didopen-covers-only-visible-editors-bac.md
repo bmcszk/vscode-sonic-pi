@@ -1,11 +1,11 @@
 ---
 # sonic-pi-s45n
 title: 'Bug P1: LSP didOpen covers only visible editors - background tabs get null hover'
-status: in-progress
+status: completed
 type: bug
 priority: high
 created_at: 2026-12-21T13:06:17Z
-updated_at: 2026-12-21T14:23:09Z
+updated_at: 2026-12-21T17:12:36Z
 parent: sonic-pi-hzc0
 ---
 
@@ -31,3 +31,10 @@ passed - reviewer finding 9, src/lsp/shared-client.ts:88-92).
 ## Skills for coder
 - /home/blaze/.agents/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/typescript/SKILL.md
+
+## Proof of Work
+
+- RED (worker): "activating with a pre-opened document triggers didOpen" and "a background (non-visible) document gets didOpen" timed out pre-fix.
+- Fix (5a32164, parent-reviewed + merged): the diagnostics replay iterates vscode.workspace.textDocuments; ensureLspClient sweeps already-open documents at activation (onPiDocument applied to the existing sweep).
+- Parent verification: lsp-didopen-background suite green on merged dev4 (its harness stub gap fixed by the ehgu bean); battery 63/63 across all subsequent full-stack runs.
+- Residual: none.

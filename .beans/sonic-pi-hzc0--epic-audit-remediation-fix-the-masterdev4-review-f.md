@@ -1,11 +1,11 @@
 ---
 # sonic-pi-hzc0
 title: 'Epic: audit remediation - fix the master..dev4 review findings'
-status: in-progress
+status: completed
 type: epic
 priority: normal
 created_at: 2026-12-21T13:36:55Z
-updated_at: 2026-12-21T13:50:41Z
+updated_at: 2026-12-21T17:12:56Z
 ---
 
 sonic-pi-hzc0  in-progress   epic  [normal]                   
@@ -49,3 +49,11 @@ Epic: audit remediation - fix the master..dev4 review findings
 - All workers: red-first contract, no push, no ledger access; parent verifies each branch, merges A into dev4, stacks B on the merged tip, runs full gates (npm test, integration 43+, e2e wire 5/5), then closes beans with PoW.
 - Wave C/D triaged to todo and wired: "Task (P2): LSP client correctness batch - reply ids, error replies, spawn classification" blocked by the LSP crash bean; "Task (P2): UI correctness batch (13 audit findings, not item 13)" blocked by the didOpen bean; "Task (P2): test-suite reliability batch (10 audit findings)" blocked by the two per-block beans; "Task (P2): runner hygiene batch - dead flags, keepalives, socket reuse" blocked by the padding bean; "Task (P3): cleanup batch - coding-rules + ponytail findings (no behavior change)" blocked by all four P2 batches. C/D dispatch stacks on the merged A+B tip.
 - Parent live-hover AC (real daemon): after B merges, wire battery + manual hover check before closing "Bug P1: ruby-lsp hover + go-to-definition are dead code (never registered)" and the MIDI name bean.
+
+## Proof of Work
+
+- GOAL REACHED: every confirmed audit finding is fixed red-first and every child bean is completed (17 beans: 1 P0 settings carry, 7 P1 runner/LSP/MIDI/notebook/socket bugs, the mixer test lie, the wire-wait stale premise, the harness stub gap, the restart regression, 4 P2 batches, 1 P3 cleanup; plus the 3 session-discovered findings). Zero draft/todo/ready children remain.
+- Numeric audit at final tip: budgets main.ts 983, source-runner/extension.ts 966, extension.ts 213 (all <= 1000); zero lint suppressions (@ts-ignore/@ts-expect-error/eslint-disable/prettier-ignore = 0); 63 unit suites; integration 43+2 passing; e2e wire battery 5/5 scenarios on the real daemon (tempo honesty probe: measured 2.67s cycles = 90bpm from a use_bpm 90 file).
+- End-to-end proof chain: npm test full chain green at the final tip (lint 0, prettier clean, build, 63 suites, vsix smoke); regression caught during the epic (hygiene teardown vs notebook restart) was bisected, attributed, fixed red-first, and its permanent guard unit-pinned.
+- Human gates remain: `just install` for user retest and the PR-stack squash merges (dev->master chain) - both outside agent authority by house law.
+- Residual: live-daemon ACs that need physical hardware or an editor-hosted ruby-lsp (MIDI name toggle on a real device, live hover content) are pinned at their wire seams with explicit residuals in the owning beans.

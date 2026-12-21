@@ -1,11 +1,11 @@
 ---
 # sonic-pi-8wxu
 title: 'Task P3: cleanup batch - coding-rules + ponytail findings (narration, dead exports, duplicate registries)'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T13:07:05Z
-updated_at: 2026-12-21T16:29:19Z
+updated_at: 2026-12-21T17:12:42Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-j17f
@@ -62,3 +62,11 @@ Ponytail:
 - [ ] Each structural simplification keeps its existing tests green without edits, or its
       test edits are recorded with the reason
 - [ ] npm test + integration + e2e wire battery green; budgets; zero suppressions
+
+## Proof of Work
+
+- 18 commits (6713f8b..b98329e) on fix/p3-cleanup, behavior-neutral, per-commit gates (tsc, 63-suite battery, lint, format, budgets).
+- Applied: narration deletions (playing-lines TTL dup, cell-flash-map header, mixer-panel doc, flash-docks header, notebook TODO, dup lastSetVolume comment), wire-format/DUMMY_BUNDLE_GEMFILE comment swap, dead exports (LiveRuns.size, getPlayableCellKeys, hasCellKey, MuteRegistry.size - tests rewritten to keep coverage), filterDocsEntries exact-match fix + 's' regression assertion, shared NullLspClient, run-on-save single export, completionItems preamble helper, port-holder argv[0] basename match (+ codium assertions), flat ResolvedLspClientOptions, link-label inline, audio picker description drop, docs-preview bare-symbol drop, init-file seed trim, cue-inspector->cue-store delegation (~25 lines), shared DecoratableEditor, confirmRunningCode export, flashTargetFor collapse, sendTestCue 5s connect timeout, renames (makeCodeLens, uriKeyOf, noteFlashAndRefresh).
+- Skipped-with-reason: parseVersionReply (its only callers are statusbar.test.js assertions - deletion would delete assertions; left as a recorded dead export), showDocsBrowser chooseDocsAction extraction (second step already isolated in picksPreviewStep), CueInspector.insertSync move (a unit test pins it as a method).
+- Parent verification on merged dev4: npm test full chain green (63/63 + vsix), integration 43+2, wire 5/5 on the real daemon; budgets main.ts 983 / source-runner/extension.ts 966 / extension.ts 213; zero suppressions.
+- Residual: cue-inspector pause now routes through CueStore.pause/resume (paused incoming cues dropped per the store's documented design - the finding intended the store pause to engage); the cue connect timeout has no direct unit test (dgram connect cannot be held pending without mocking dgram).

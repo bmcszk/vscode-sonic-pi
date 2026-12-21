@@ -1,11 +1,11 @@
 ---
 # sonic-pi-q6n7
 title: 'Bug P1: notebook-run line highlight dead - ''eval'' gate rejects cell-URI workspaces'
-status: in-progress
+status: completed
 type: bug
 priority: high
 created_at: 2026-12-21T13:06:30Z
-updated_at: 2026-12-21T14:23:09Z
+updated_at: 2026-12-21T17:12:37Z
 parent: sonic-pi-hzc0
 ---
 
@@ -33,3 +33,10 @@ flashPaintFor(..., 'eval', 'cell-a', 2) - a shape production never produces).
 ## Skills for coder
 - /home/blaze/.agents/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/typescript/SKILL.md
+
+## Proof of Work
+
+- RED (worker): a /flash with a joined cell-URI workspace painted nothing pre-fix (eval gate rejected it before the cell map was consulted); test uses the real joined-URI shape production produces.
+- Fix (2371a5a, parent-reviewed + merged): CellFlashMap.isRunWorkspace accepts 'eval' and workspaces whose every part is a tracked cell key; flashPaintFor/flashedCellKey use it; playing-lines isPaintable accepts in-cell targets; flashTargetFor resolves the active cell editor when the map tracks.
+- Parent verification: cell-flash-map + playing-lines suites green on merged dev4; the notebook per-cell play/stop tests stayed green through all subsequent full-stack runs (battery 63/63, wire 5/5).
+- Residual: none.

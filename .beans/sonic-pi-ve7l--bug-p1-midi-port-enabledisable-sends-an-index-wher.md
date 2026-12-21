@@ -1,11 +1,11 @@
 ---
 # sonic-pi-ve7l
 title: 'Bug P1: MIDI port enable/disable sends an index where the daemon expects a port name'
-status: in-progress
+status: completed
 type: bug
 priority: high
 created_at: 2026-12-21T13:06:17Z
-updated_at: 2026-12-21T14:23:09Z
+updated_at: 2026-12-21T17:12:36Z
 parent: sonic-pi-hzc0
 ---
 
@@ -32,3 +32,10 @@ pickMidiPortForTest seam (src/source-runner/extension.ts:246-253) and midi tests
 ## Skills for coder
 - /home/blaze/.agents/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/typescript/SKILL.md
+
+## Proof of Work
+
+- RED (worker): "picking an input port sends /midi-port-enable with the port name and the state flipped on" failed with index 0 where 'Launchkey Mini' was expected.
+- Fix (5302e9e, parent-reviewed + merged): PortQuickPickItem carries the display name; midiPortEnable takes the name string end-to-end (device-ports -> main -> senders); portIndexFor deleted; integration device-telemetry sends names.
+- Parent verification: midi/device-pickers/device-ports suites green on merged dev4 across all subsequent full-stack runs (battery 63/63).
+- Residual: the live-daemon toggle with a real MIDI device is not exercised on this machine (no physical device; upstream port.to_s name-match semantics verified from /usr/lib/sonic-pi/app/server/ruby/midi_api.rb:121); the wire shape (name string) is pinned at the senders/OSC seam.
