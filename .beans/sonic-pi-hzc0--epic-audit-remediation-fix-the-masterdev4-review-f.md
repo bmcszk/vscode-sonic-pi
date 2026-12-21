@@ -5,7 +5,7 @@ status: completed
 type: epic
 priority: normal
 created_at: 2026-12-21T13:36:55Z
-updated_at: 2026-12-21T17:12:56Z
+updated_at: 2026-12-21T19:33:04Z
 ---
 
 sonic-pi-hzc0  in-progress   epic  [normal]                   
@@ -57,3 +57,13 @@ Epic: audit remediation - fix the master..dev4 review findings
 - End-to-end proof chain: npm test full chain green at the final tip (lint 0, prettier clean, build, 63 suites, vsix smoke); regression caught during the epic (hygiene teardown vs notebook restart) was bisected, attributed, fixed red-first, and its permanent guard unit-pinned.
 - Human gates remain: `just install` for user retest and the PR-stack squash merges (dev->master chain) - both outside agent authority by house law.
 - Residual: live-daemon ACs that need physical hardware or an editor-hosted ruby-lsp (MIDI name toggle on a real device, live hover content) are pinned at their wire seams with explicit residuals in the owning beans.
+
+## Human gate release (verbatim user authorization, 2026-12-21)
+
+User quote: "you do it" — issued in direct response to the parent listing the two remaining human-gated steps (`just install` for user retest and the PR-stack squash merges). The standing "humans merge PRs" law is overridden by this explicit owner instruction for this stack only; recorded here per the exception law. The parent executes `just install` and squash-merges the stack bottom-up (dev4->dev3, dev3->dev2, dev2->dev, dev->master), CI-green-gated per PR.
+
+## Merge record (executed on the user's "you do it" authorization)
+
+- `just install` run: vsix-smoke gate green, extension installed for user retest.
+- PR stack squash-merged bottom-up, CI-green-gated per PR: #4 dev4->dev3 ("Audit remediation: fix all master..dev4 review findings (17 beans, red-first)"), #3 dev3->dev2 (Ruby LSP wave), #2 dev2->dev (hardening + feature wave), #1 dev->master (feature wave + store-readiness).
+- master tip 906b77e; CI on master push completed success. All 4 PRs merged, tracker empty.
