@@ -419,15 +419,18 @@ export class Main {
 		return undefined
 	}
 
+	private replaceCueBenchSender(port: number) {
+		this.cueBenchSender?.close()
+		this.cueBenchSender = port > 0 ? new CueBenchSender(port) : undefined
+	}
+
 	applySpiderPorts(ports: SpiderPorts) {
 		this.guiSendToServerPort = ports.sendToServerPort
 		this.guiListenToServerPort = ports.listenFromServerPort
 		this.serverOscCuesPort = ports.oscCuesPort
 		this.guiUuid = ports.token
 		this.portsInitalizedResolver(new OscSender(ports.sendToServerPort))
-		if (this.serverOscCuesPort > 0) {
-			this.cueBenchSender = new CueBenchSender(this.serverOscCuesPort)
-		}
+		this.replaceCueBenchSender(this.serverOscCuesPort)
 	}
 
 	log(str: string) {
@@ -556,15 +559,11 @@ export class Main {
 				this.daemonPort = ports.daemonPort
 				this.guiListenToServerPort = ports.guiListenToServerPort
 				this.serverSendToGuiPort = ports.serverSendToGuiPort
-				this.serverOscCuesPort = resolveOscCuesPort(
-					this.config.oscCuesPortOverride(),
-					ports.oscCuesPort,
-				)
+				const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
+				this.serverOscCuesPort = cuesPort
 				this.guiUuid = ports.token
 				this.portsInitalizedResolver(new OscSender(this.serverSendToGuiPort))
-				if (this.serverOscCuesPort > 0) {
-					this.cueBenchSender = new CueBenchSender(this.serverOscCuesPort)
-				}
+				this.replaceCueBenchSender(cuesPort)
 
 				settled.value = true
 				resolve() // Assume stuff is ok instantly....
@@ -636,6 +635,7 @@ export class Main {
 		this.midiAutoStartSent = false
 		this.gamepadAutoStartSent = false
 		this.runtimeReady = false
+		this.replaceCueBenchSender(0)
 		if (this.consumeShutdownReport()) this.onServerState.fire('stopped')
 	}
 

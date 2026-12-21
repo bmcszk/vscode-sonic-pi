@@ -23,6 +23,7 @@ export function parseArgs(args: string[]): (number | string)[] {
 export class CueBenchSender {
 	private socket: dgram.Socket
 	private connectReady = false
+	private closed = false
 	private pending: Array<{
 		bytes: Buffer
 		resolve: (value: void) => void
@@ -39,11 +40,21 @@ export class CueBenchSender {
 		})
 		if (port > 0) {
 			this.socket.connect(port, '127.0.0.1', () => {
+				if (this.closed) return
 				this.connectReady = true
 				for (const item of this.pending.splice(0)) {
 					this.deliver(item.bytes, item.resolve, item.reject)
 				}
 			})
+		}
+	}
+
+	close(): void {
+		if (this.closed) return
+		this.closed = true
+		this.socket.close()
+		for (const item of this.pending.splice(0)) {
+			item.reject(new Error('cue bench sender closed'))
 		}
 	}
 
@@ -64,6 +75,9 @@ export class CueBenchSender {
 	async sendTestCue(address: string, args: string[]): Promise<void> {
 		if (this.port <= 0) {
 			throw new Error(`cue port unresolved (port=${this.port}); cannot send test cue`)
+		}
+		if (this.closed) {
+			throw new Error('cue bench sender closed')
 		}
 		const typedArgs = parseArgs(args)
 		// OSC message format: address, guiUuid (token), then typed args
