@@ -6,19 +6,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 
 export const initialInitContent = (): string =>
-	[
-		'# Sonic Pi init.rb',
-		'#',
-		'# Sonic Pi evaluates this file silently on every boot, before any buffer runs,',
-		'# so anything set here applies to the whole session.',
-		'#',
-		'# Uncomment a line to use it:',
-		'#',
-		'# use_bpm 90',
-		'# use_debug false',
-		'# use_synth :prophet',
-		'',
-	].join('\n')
+	['# Sonic Pi init.rb - evaluated silently on every boot', '# use_bpm 90', ''].join('\n')
 
 export const resolveInitPath = (homedir: string): string =>
 	path.join(homedir, '.sonic-pi', 'config', 'init.rb')
