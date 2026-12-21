@@ -234,6 +234,52 @@ const tests = {
 		assert.strictEqual(blocked[1].command.title, '$(play) Run cell')
 	},
 
+	'a block that defines a function and also runs a live loop keeps the Run cell label'() {
+		const text = [
+			'define :chord_player do',
+			'  play chord(:c4, :maj9)',
+			'end',
+			'live_loop :a do',
+			'  chord_player',
+			'  sleep 1',
+			'end',
+			'',
+			'play 64',
+		].join('\n')
+
+		const lenses = lensesFor('sonic-pi', text)
+
+		assert.deepStrictEqual(
+			lenses
+				.filter((lens) => lens.command.command === 'vscode-sonic-pi.runWithText')
+				.map((lens) => lens.command.title),
+			['$(play) Run cell', '$(play) Run cell'],
+			'a block that also plays is not a Load def block',
+		)
+	},
+
+	'a single definition containing nested blocks still gets Load def'() {
+		const text = [
+			'define :voice do',
+			'  with_fx :reverb do',
+			'    play 60',
+			'  end',
+			'end',
+			'',
+			'play 64',
+		].join('\n')
+
+		const lenses = lensesFor('sonic-pi', text)
+
+		assert.deepStrictEqual(
+			lenses
+				.filter((lens) => lens.command.command === 'vscode-sonic-pi.runWithText')
+				.map((lens) => lens.command.title),
+			['$(sync) Load def', '$(play) Run cell'],
+			'nested do-blocks stay inside the one top-level definition',
+		)
+	},
+
 	'an assignment block that also plays keeps its Run cell lens'() {
 		const text = ['chord_low_1 = chord :c2, :maj9', 'play chord_low_1', '', 'play 60'].join('\n')
 

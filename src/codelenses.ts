@@ -166,10 +166,20 @@ export function isAssignmentOnly(blockText: string): boolean {
 }
 
 function lensTitle(blockText: string): string {
-	const firstCodeLine = codeLinesOf(blockText)[0]
-	return firstCodeLine !== undefined && DEFINITION_LINE.test(firstCodeLine)
-		? '$(sync) Load def'
-		: '$(play) Run cell'
+	return isSingleDefinition(blockText) ? '$(sync) Load def' : '$(play) Run cell'
+}
+
+function isSingleDefinition(blockText: string): boolean {
+	const codeLines = codeLinesOf(blockText)
+	if (codeLines.length === 0 || !DEFINITION_LINE.test(codeLines[0])) return false
+	let depth = 1
+	for (let index = 1; index < codeLines.length; index++) {
+		const line = codeLines[index].trim()
+		if (OPENS_BLOCK.test(line)) depth++
+		if (CLOSES_BLOCK.test(line)) depth--
+		if (depth === 0) return index === codeLines.length - 1
+	}
+	return false
 }
 
 function codeLinesOf(blockText: string): string[] {
@@ -183,6 +193,8 @@ function codeLinesOf(blockText: string): string[] {
 const ASSIGNMENT_LINE = /^\s*[a-z_]\w*\s*=[^=]/
 // define/defonce blocks only register a function; they stay useful as a live-coding "Load def" cell.
 const DEFINITION_LINE = /^\s*(define|defonce)\b/
+const OPENS_BLOCK = /(?:\bdo\b\s*(?:\|[^|]*\|)?$)|^(?:if|unless|case|begin|while|until|def|class|module)\b/
+const CLOSES_BLOCK = /^end\b/
 
 export const SETTING_LINE = /^(use_[a-z_]+|set_[a-z_]+!|set!)[ (]/
 
