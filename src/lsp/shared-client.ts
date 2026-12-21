@@ -85,7 +85,7 @@ const rubyLspEnabled = (): boolean =>
 
 export const ensureLspClient = (context: vscode.ExtensionContext, options: SharedLspClientOptions = {}) => {
 	if (!outputChannel) outputChannel = vscode.window.createOutputChannel(OUTPUT_CHANNEL_NAME)
-	const onFirstPiDocument = vscode.workspace.onDidOpenTextDocument((document) => {
+	const onPiDocument = (document: vscode.TextDocument): void => {
 		if (started || document.languageId !== 'sonic-pi') return
 		if (!rubyLspEnabled()) {
 			started = true
@@ -108,8 +108,9 @@ export const ensureLspClient = (context: vscode.ExtensionContext, options: Share
 		}
 		started = true
 		bootSharedClient(context, client)
-	})
-	context.subscriptions.push(onFirstPiDocument)
+	}
+	context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(onPiDocument))
+	for (const document of vscode.workspace.textDocuments) onPiDocument(document)
 }
 
 export const resetSharedLspClientForTesting = (): void => {

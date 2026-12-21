@@ -589,7 +589,7 @@ const promptThenSetGlobalTimewarp = async () => {
 // Ruby LSP diagnostics: squiggles as you type on .pi documents. The shared client boot
 // (lsp/shared-client) owns the single LspClient; this registrar owns only the editor
 // surface, swapping in the shared client when it is ready and replaying already-open
-// editors so the first document squiggles too.
+// documents so the first document squiggles too.
 class NullLspClient {
 	request(): Promise<undefined> {
 		return Promise.resolve(undefined)
@@ -603,8 +603,8 @@ const registerLspDiagnostics = (context: vscode.ExtensionContext) => {
 	onLspClientReady((client) => {
 		controller.swapClient(client)
 		controller.start()
-		for (const editor of vscode.window.visibleTextEditors) {
-			if (editor.document.languageId === 'sonic-pi') controller.handleOpenedDocument(editor.document)
+		for (const document of vscode.workspace.textDocuments) {
+			if (document.languageId === 'sonic-pi') controller.handleOpenedDocument(document)
 		}
 	})
 	ensureLspClient(context)
