@@ -1,11 +1,11 @@
 ---
 # sonic-pi-4tgt
 title: 'Task P2: test-suite reliability batch (10 audit findings: gate feedback, eval-branch pins, FakeOsc dedupe, real-spawn boot tests)'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T13:06:46Z
-updated_at: 2026-12-21T16:02:57Z
+updated_at: 2026-12-21T16:29:11Z
 parent: sonic-pi-hzc0
 blocked_by:
     - sonic-pi-pv38
@@ -50,3 +50,9 @@ blocked_by:
 - [ ] npm test + integration + e2e wire battery green; budgets; zero suppressions
 
 Wave note: the mixer.test.js FAIL-but-exit-0 lie discovered during wave-A gates is its own bean (Bug P1: mixer.test.js asserts the pre-wave-2 drive wire shape and exits 0 while printing FAIL); item 3 of this batch should reuse its derived-amount assertion fix for parseDriveInput coverage.
+
+## Proof of Work
+
+- All ten items landed as ten commits (7ba5e50..f27262a) on fix/test-reliability, test files only, per-item red/green excerpts dated (gate feedback through the real dispatch, stopcell eval branches replacing the hand-filled test with the deletion reason recorded, clamp cases + new senders.test.js on real osc-js, gwt markers + per-instance FakeOsc errorHandlers, try/finally + per-test resets, helpers/fake-osc.js mechanical dedupe across the copies, real-spawn boot-failure modes, exactly-one stop-all pin, run-unit meta-test (failing suite exits 1 and is named; .bak never runs), safeMode prefix pin incl. padding interplay).
+- Parent verification on merged dev4: unit battery 63/63 (new senders suite), npm test full chain green, wire battery 5/5 on the real daemon, budgets main.ts 983 / extension.ts 990, zero suppressions.
+- Residual: item 2 touches the same workspaceCells /run/started seam as the separate wire-wait bean (test/e2e/wire.js untouched by design).
