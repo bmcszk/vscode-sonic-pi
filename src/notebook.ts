@@ -394,8 +394,6 @@ export class NotebookController {
 		workingCopy.executionHistory.set(getKey(cell), cellWorkingCopy)
 
 		execution.token.onCancellationRequested(async () => {
-			// TODO.. with this endExecution call, the execution end too early (the loop hasn't finished yet),
-			// without it the execution ends too late (lots of time between the music stopping and the completion event)
 			endExecution(cellWorkingCopy, 'cancellation requested')
 			const cancellation = this.runScript(silenceScript(scriptAsRun), true)
 			workingCopy.executionHistory.delete(getKey(cell))

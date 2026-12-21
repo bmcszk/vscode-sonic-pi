@@ -1,10 +1,6 @@
-// A /flash only names the workspace that reported the line, and a file run is reported under the
-// daemon's default workspace ('eval'), not under the file it came from. The dock remembers the
-// open Sonic Pi document whose editor was in front when each run was sent, so the flashes of a
-// run whose editor lost focus still paint the right document. A notebook cell run sends its own
-// cell uri as the workspace and needs no dock: its cell owns the flashes by convention.
-// A workspace's cells map back to block keys through the run the window sent, not through a dock:
-// the sender captured them, so a dock may be missing without a run losing its cells (run-cells.ts).
+// A file run reports under the daemon's default workspace ('eval'), so a dock remembers the
+// document in front when it was sent. A notebook cell run sends its own cell uri and its cells
+// map through the run the sender captured (run-cells.ts), so it needs no dock.
 export type FlashDock = { dock: 'file'; document: string }
 
 // Workspaces and job ids arrive at the daemon's pace, so a hostile stream must not hold them

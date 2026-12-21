@@ -1,6 +1,6 @@
 // A notebook run sends its executed cells joined into one script, so the daemon's /flash lines
 // count from the first line of that joined script. This map turns such a line back into the cell
-// that owns it, and remembers which cells flashed within the flash TTL.
+// that owns it.
 export const FLASH_TTL_MS = 250
 
 const OUR_RUN_WORKSPACE = 'eval'

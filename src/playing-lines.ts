@@ -2,9 +2,6 @@ import * as vscode from 'vscode'
 import { FlashPaint } from './cell-flash-map'
 
 const FLASH_TTL_MS = 250
-// A flash whose line no run has reported yet goes out at the TTL above. Once the daemon names the
-// run it belongs to, the line is the run's and stays lit until the run ends: a burst of blocks
-// would otherwise fade between pushes, leaving half the file lit.
 const DECORATION_END_CHARACTER = 1000
 // A file run reports under the daemon default workspace; a notebook run reports the joined cell
 // keys it sent.
@@ -73,12 +70,8 @@ export class PlayingLineHighlighter {
 		})
 	}
 
-	// The daemon reports file-absolute lines because a file run is sent with its file position
-	// already in place (a fragment is comment-padded up to its start line). A notebook run reports
-	// lines of the joined script instead, so the target decides which line of which editor it is.
-	// A flash paints into the editor showing the document its run belongs to. A flash no docked run
-	// claims falls back to the 250 ms blip in the focused editor: the mark needs a run, the blip
-	// does not, so a highlight never disappears for lack of a dock.
+	// File runs report file-absolute lines and notebook runs joined-script lines, so the target
+	// decides which line of which editor it is; an undocked flash keeps the 250 ms blip.
 	flash(workspace: string, line: number): void {
 		if (!Number.isInteger(line) || line < 1) return
 		if (!this.config.showPlayingLineHighlight()) return
@@ -162,9 +155,6 @@ export class PlayingLineHighlighter {
 		return editor.document.uri.toString() === document
 	}
 
-	// A line flashed while its document's run is the live one is the run's line: it lasts until the
-	// run ends, not the flash TTL. A line lit before the run was announced joins it the same way.
-	// A line of the docked run lasts until the run ends; a line no run claimed goes out at its TTL.
 	// A line already lit keeps the stronger of the two, so the run's claim outlives later blips.
 	private lightLine(line: number, document: string, playing: boolean): void {
 		const editorLine = line - 1

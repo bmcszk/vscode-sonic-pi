@@ -41,8 +41,6 @@ export class SonicPiStatusBar {
 		stereo: true,
 		invert: false,
 	}
-	// The box opens at the volume this window last set, so Enter is never an error on an
-	// empty field and a half-typed volume is not silently replaced by a full one.
 	private lastSetVolume: number | undefined
 
 	private readonly rememberVolume = (percent: number): void => {
