@@ -118,7 +118,7 @@ export function activate(context: vscode.ExtensionContext) {
 		onFlash(({ workspace, line }) => {
 			const cellKey = flashedCellKey(notebookFlashMap, workspace, line)
 			if (cellKey !== undefined) {
-				playingCellStatusBars.noteFlash(cellKey)
+				playingCellStatusBars.noteFlashAndRefresh(cellKey)
 			}
 		}),
 		{ dispose: () => playingCellStatusBars.dispose() },
