@@ -6,32 +6,12 @@ const assert = require('assert')
 
 const Module = require('module')
 const { EventEmitter } = require('events')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const oscInstances = []
+const socketEvents = []
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		oscInstances.push(this)
-	}
-	open() {}
-	on(address, callback) {
-		this.handlers.set(address, callback)
-		return this.handlers.size
-	}
-	fire(address) {
-		const callback = this.handlers.get(address)
-		if (!callback) throw new Error(`no handler for ${address}`)
-		callback()
-	}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances, (event) => socketEvents.push(event))
 
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
@@ -65,11 +45,7 @@ Module._load = function (request) {
 }
 
 const { Main } = require('../../out/source-runner/main.js')
-const {
-	classifyLogHolder,
-	classifyReplyPortHolder,
-	holderSubject,
-} = require('../../out/port-holder.js')
+const { classifyLogHolder, classifyReplyPortHolder, holderSubject } = require('../../out/port-holder.js')
 
 const tests = {
 	async 'a sonic-pi app holder is named as the Sonic Pi app'() {
@@ -81,18 +57,37 @@ const tests = {
 	},
 
 	async 'a second window holder is named as another VS Code window'() {
-		assert.strictEqual(classifyLogHolder('/usr/share/code/code\0', '/usr/share/code/code\0'), 'vscode-window')
 		assert.strictEqual(
-			holderSubject(classifyLogHolder('/usr/share/code/code\0 --type=extensionHost\0', '/usr/share/code/code\0')),
+			classifyLogHolder('/usr/share/code/code\0', '/usr/share/code/code\0'),
+			'vscode-window',
+		)
+		assert.strictEqual(
+			holderSubject(
+				classifyLogHolder('/usr/share/code/code\0 --type=extensionHost\0', '/usr/share/code/code\0'),
+			),
 			'Another VS Code window',
 		)
 	},
 
 	async 'an unknown holder falls back to another program'() {
-		assert.strictEqual(classifyLogHolder('/usr/bin/python3\0', '/usr/share/code/code\0'), 'another-program')
+		assert.strictEqual(
+			classifyLogHolder('/usr/bin/python3\0', '/usr/share/code/code\0'),
+			'another-program',
+		)
 		assert.strictEqual(
 			holderSubject(classifyLogHolder('/usr/bin/python3\0', '/usr/share/code/code\0')),
 			'Another program',
+		)
+	},
+
+	async 'only a VS Code binary argv[0], not any path containing code, is another window'() {
+		assert.strictEqual(
+			classifyLogHolder('/usr/share/codium/codium\0', '/usr/share/code/code\0'),
+			'vscode-window',
+		)
+		assert.strictEqual(
+			classifyLogHolder('/home/live/code-projects/runner.sh\0', '/usr/share/code/code\0'),
+			'another-program',
 		)
 	},
 
@@ -121,15 +116,23 @@ const tests = {
 		const osc = oscInstances[oscInstances.length - 1]
 		const inuse = new Error('bind EADDRINUSE')
 		inuse.code = 'EADDRINUSE'
-		osc.handlers.get('error')(inuse)
+		osc.sendError(inuse)
 
 		const deafLine = logged[0]
 		assert.ok(
-			/^(The Sonic Pi app|Another VS Code window|Another program) is showing the run logs\./.test(deafLine),
+			/^(The Sonic Pi app|Another VS Code window|Another program) is showing the run logs\./.test(
+				deafLine,
+			),
 			`the deaf message names a holder class, got: ${deafLine}`,
 		)
-		assert.ok(deafLine.includes("Your window's Play will still sound"), 'the play-still-sounds reassurance stays')
-		assert.ok(deafLine.includes('press Play again'), 'the recovery action is the press-Play-again takeover')
+		assert.ok(
+			deafLine.includes("Your window's Play will still sound"),
+			'the play-still-sounds reassurance stays',
+		)
+		assert.ok(
+			deafLine.includes('press Play again'),
+			'the recovery action is the press-Play-again takeover',
+		)
 	},
 
 	async 'a receiver that opens again restores ownership after a failed bind'() {
@@ -157,6 +160,27 @@ const tests = {
 		osc.fire('open')
 		assert.strictEqual(opened, 1, 'the statusbar hook hears the receiver opening')
 	},
+
+	async 'a second receiver closes the previous socket before opening the replacement'() {
+		oscInstances.length = 0
+		socketEvents.length = 0
+		const main = new Main()
+		main.setupOscReceiver()
+		const first = oscInstances[oscInstances.length - 1]
+
+		main.setupOscReceiver()
+		const second = oscInstances[oscInstances.length - 1]
+
+		assert.notStrictEqual(second, first, 'the replacement is a fresh receiver')
+		assert.strictEqual(first.closed, true, 'the previous receiver socket is closed')
+		assert.deepStrictEqual(
+			socketEvents.map(
+				({ instance, event }) => `${instance === first ? 'first' : 'second'}:${event}`,
+			),
+			['first:open', 'first:close', 'second:open'],
+			'the old socket closes before the replacement binds its exclusive socket',
+		)
+	},
 }
 
 let failures = 0
@@ -173,7 +197,9 @@ async function run() {
 			console.log(`  ${error.message}`)
 		}
 	}
-	console.log(failures === 0 ? 'all receiver recovery tests passed' : `${failures} of ${names.length} tests failed`)
+	console.log(
+		failures === 0 ? 'all receiver recovery tests passed' : `${failures} of ${names.length} tests failed`,
+	)
 	process.exit(failures === 0 ? 0 : 1)
 }
 

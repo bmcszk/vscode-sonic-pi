@@ -78,4 +78,12 @@ function decodeMessage(buffer) {
 	return { address: address.value, args }
 }
 
-module.exports = { encodeMessage, decodeMessage, TYPE_INT, TYPE_FLOAT }
+// The OSC type-tag string (e.g. ',ifs'). decodeMessage drops it, but a wire contract can pin a
+// tag the value alone cannot show: /mixer-drive must carry the drive as a float ('f'), and a
+// whole-number 2.0 would decode identically as an int.
+function typeTagsOf(buffer) {
+	const address = readString(buffer, 0)
+	return readString(buffer, address.next).value
+}
+
+module.exports = { encodeMessage, decodeMessage, typeTagsOf, TYPE_INT, TYPE_FLOAT }

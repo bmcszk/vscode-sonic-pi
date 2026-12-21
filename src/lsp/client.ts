@@ -12,8 +12,17 @@ export interface LspClientOptions {
 	maxRespawns?: number
 	killGraceMs?: number
 	onSpawn?: () => void
+	onReady?: () => void
 }
 
+type ResolvedLspClientOptions = LspClientOptions & {
+	respawnBackoffMs: number
+	maxRespawns: number
+	killGraceMs: number
+}
+
+// A non-nil BUNDLE_GEMFILE skips ruby-lsp's Bundler project setup; a dummy path keeps it on the
+// globally installed gems, never a project bundle.
 const DUMMY_BUNDLE_GEMFILE = 'vscode-sonic-pi-dummy-Gemfile'
 
 const executableExists = (candidate: string): boolean => {
@@ -50,11 +59,17 @@ interface JsonRpcMessage {
 	method?: string
 	params?: unknown
 	result?: unknown
+	error?: unknown
+}
+
+interface InitializeResult {
+	capabilities?: {
+		diagnosticProvider?: unknown
+		textDocumentSync?: unknown
+	}
 }
 
 const encodeMessage = (message: JsonRpcMessage): string => {
-	// LSP base protocol: every message is prefixed with an ASCII header block ending in
-	// \r\n\r\n; the body length is in BYTES, not characters.
 	const body = JSON.stringify(message)
 	return `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
 }
@@ -71,6 +86,11 @@ const backoffDelay = (attempt: number, baseMs: number): number => baseMs * Math.
 const isBundlerMissingError = (output: string): boolean =>
 	output.includes('cannot load such file -- bundler') || output.includes('require "bundler"')
 
+const describeError = (error: unknown): string =>
+	error && typeof error === 'object' && 'message' in error
+		? String((error as { message: unknown }).message)
+		: String(error)
+
 export class LspClient {
 	state: LspState = 'stopped'
 	serverPid: number | undefined
@@ -78,10 +98,7 @@ export class LspClient {
 	isAvailable = true
 	readonly disposed: Promise<void>
 
-	private readonly options: Required<
-		Omit<LspClientOptions, 'serverPath' | 'workspaceFolderUri' | 'onSpawn'>
-	> &
-		LspClientOptions
+	private readonly options: ResolvedLspClientOptions
 	private server: ChildProcess | undefined
 	private killTimer: ReturnType<typeof setTimeout> | undefined
 	private resolveDisposed: (() => void) | undefined
@@ -108,6 +125,7 @@ export class LspClient {
 	async dispose(): Promise<void> {
 		this.stopRequested = true
 		this.state = 'stopped'
+		this.rejectPendingReplies()
 		await this.killServer()
 		this.resolveDisposed?.()
 	}
@@ -115,6 +133,7 @@ export class LspClient {
 	private async spawnServer(): Promise<void> {
 		if (this.stopRequested) return
 		this.spawnCount++
+		this.lastStderr = ''
 		this.options.onSpawn?.()
 		const server = spawn(this.options.serverPath, [], {
 			cwd: this.options.workspaceFolderUri,
@@ -126,23 +145,43 @@ export class LspClient {
 		})
 		this.server = server
 		this.serverPid = server.pid
-		server.on('exit', () => this.onServerExit())
+		server.on('close', () => this.onServerExit(server))
+		server.on('error', () => this.onServerExit(server))
 		server.stdout?.on('data', (chunk) => this.onServerStdout(chunk))
 		server.stderr?.on('data', (chunk) => {
 			this.lastStderr += chunk
 		})
 		await this.performHandshake()
-		if (this.stopRequested) return
+		if (this.stopRequested || this.server !== server) return
 		this.state = 'ready'
+		this.options.onReady?.()
 	}
 
 	private async performHandshake(): Promise<void> {
-		await this.sendRequest(
+		const result = (await this.sendRequest(
 			'initialize',
 			initializeParams(percentEncodeUri(this.options.workspaceFolderUri)),
-		)
+		)) as InitializeResult | undefined
+		this.warnMissingCapabilities(result)
 		this.sendNotification('initialized', {})
 	}
+
+	private warnMissingCapabilities(result: InitializeResult | undefined): void {
+		if (!result || this.capabilityWarningLogged) return
+		const capabilities = result.capabilities
+		const missing: string[] = []
+		if (!capabilities?.diagnosticProvider) missing.push('diagnosticProvider')
+		if (capabilities?.textDocumentSync === undefined || capabilities.textDocumentSync === null) {
+			missing.push('textDocumentSync')
+		}
+		if (missing.length === 0) return
+		this.capabilityWarningLogged = true
+		console.error(
+			`[lsp] initialize result lacks ${missing.join(', ')}; pull diagnostics may be unavailable`,
+		)
+	}
+
+	private capabilityWarningLogged = false
 
 	request(method: string, params: unknown): Promise<unknown> {
 		return this.sendRequest(method, params)
@@ -150,16 +189,20 @@ export class LspClient {
 
 	private sendRequest(method: string, params: unknown): Promise<unknown> {
 		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method} reply`)), 5000)
-			this.pendingReplies.push((result) => {
+			const id = this.nextRequestId++
+			const timer = setTimeout(() => {
+				this.pendingReplies.delete(id)
+				reject(new Error(`timeout waiting for ${method} reply`))
+			}, 5000)
+			this.pendingReplies.set(id, (result) => {
 				clearTimeout(timer)
 				resolve(result)
 			})
-			this.writeMessage({ id: this.nextRequestId++, method, params })
+			this.writeMessage({ id, method, params })
 		})
 	}
 
-	private pendingReplies: Array<(result: unknown) => void> = []
+	private pendingReplies = new Map<number, (result: unknown) => void>()
 	private nextRequestId = 1
 
 	sendNotification(method: string, params: unknown): void {
@@ -189,33 +232,46 @@ export class LspClient {
 			const body = this.stdoutBuffer.slice(bodyStart, bodyStart + length).toString()
 			this.stdoutBuffer = this.stdoutBuffer.slice(bodyStart + length)
 			if (!body.trim()) continue
-			this.dispatchMessage(JSON.parse(body) as JsonRpcMessage)
+			try {
+				this.dispatchMessage(JSON.parse(body) as JsonRpcMessage)
+			} catch (error) {
+				console.error(
+					`[lsp] ignoring malformed message: ${error instanceof Error ? error.message : String(error)}`,
+				)
+				return
+			}
 		}
 	}
 
 	private dispatchMessage(message: JsonRpcMessage): void {
-		if (message.id !== undefined && this.pendingReplies.length > 0) {
-			this.pendingReplies.shift()?.(message.result)
+		if (message.id === undefined) return
+		const resolve = this.pendingReplies.get(message.id)
+		if (!resolve) return
+		this.pendingReplies.delete(message.id)
+		if (message.error !== undefined) {
+			console.error(`[lsp] request ${message.id} failed: ${describeError(message.error)}`)
+			resolve(undefined)
+			return
 		}
+		resolve(message.result)
 	}
 
 	private lastStderr = ''
 
-	private onServerExit(): void {
+	private onServerExit(server: ChildProcess): void {
+		if (this.server !== server) return
 		this.server = undefined
 		this.serverPid = undefined
 		this.rejectPendingReplies()
 		if (this.stopRequested || this.state === 'stopped') return
-		// stderr data can arrive after the exit event; let it drain before classifying
-		setTimeout(() => this.classifyExit(), 25)
+		this.classifyExit()
 	}
 
 	private classifyExit(): void {
 		if (this.stopRequested || this.state === 'stopped') return
 		if (isBundlerMissingError(this.lastStderr)) {
-			this.state = 'degraded'
 			this.isAvailable = false
-			this.resolveDisposed?.()
+			this.enterDegraded()
 			return
 		}
 		this.respawn()
@@ -236,8 +292,8 @@ export class LspClient {
 	}
 
 	private rejectPendingReplies(): void {
-		for (const resolve of this.pendingReplies) resolve(undefined)
-		this.pendingReplies = []
+		for (const resolve of this.pendingReplies.values()) resolve(undefined)
+		this.pendingReplies.clear()
 	}
 
 	private enterDegraded(): void {

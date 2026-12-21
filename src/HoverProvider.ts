@@ -8,6 +8,7 @@ export class HoverProvider implements vscode.HoverProvider {
 		position: vscode.Position,
 	): vscode.ProviderResult<vscode.Hover> {
 		const range = document.getWordRangeAtPosition(position, /:?\w+:?/)
+		if (!range) return null
 		const item = document.getText(range)
 		if (item[0] === ':') {
 			const symbol = item.substring(1)

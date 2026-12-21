@@ -5,6 +5,15 @@ import { LspClient } from './client'
 // in the real one once the server answers initialize.
 export type LspClientLike = Pick<LspClient, 'request' | 'sendNotification'>
 
+// A no-op client stand-in until the shared boot resolves and readies the real server:
+// requests resolve undefined (providers return null), notifications are dropped.
+export class NullLspClient implements LspClientLike {
+	request(): Promise<undefined> {
+		return Promise.resolve(undefined)
+	}
+	sendNotification(): void {}
+}
+
 export interface LspDiagnosticItem {
 	range: {
 		start: { line: number; character: number }
@@ -139,6 +148,7 @@ export class LspDiagnosticsController {
 	}
 
 	private async pullAndPublish(document: vscode.TextDocument): Promise<void> {
+		const version = document.version
 		let result: { items?: LspDiagnosticItem[] } | undefined
 		try {
 			result = (await this.client.request('textDocument/diagnostic', {
@@ -149,6 +159,7 @@ export class LspDiagnosticsController {
 			return
 		}
 		if (!result) return
+		if (document.version !== version) return
 		if (this.closed.has(document.uri.toString())) return
 		this.collection.set(document.uri, (result.items ?? []).map(toVscodeDiagnostic))
 	}

@@ -12,10 +12,18 @@ export const holderSubject = (holder: LogHolder): string => {
 	return 'Another program'
 }
 
+const VSCODE_BINARIES = new Set(['code', 'code-insiders', 'codium', 'code-oss'])
+
+const argv0Basename = (cmdline: string): string => {
+	const argv0 = cmdline.split('\0')[0]
+	return argv0.split('/').pop() ?? argv0
+}
+
 export const classifyLogHolder = (holderCmdline: string, selfCmdline: string): LogHolder => {
 	const cmdline = holderCmdline.replace(/\0/g, ' ')
 	if (cmdline.includes('/usr/bin/sonic-pi') || cmdline.endsWith('sonic-pi')) return 'sonic-pi-app'
-	if (cmdline === selfCmdline.replace(/\0/g, ' ') || cmdline.includes('code')) return 'vscode-window'
+	if (cmdline === selfCmdline.replace(/\0/g, ' ') || VSCODE_BINARIES.has(argv0Basename(holderCmdline)))
+		return 'vscode-window'
 	return 'another-program'
 }
 

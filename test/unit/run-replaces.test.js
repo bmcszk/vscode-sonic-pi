@@ -85,30 +85,27 @@ function booted(main, tokenOffset) {
 	return started
 }
 
-let settings = { runReplacesSession: undefined }
+const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-// Override the config getter per-test by patching through the runReplacesSession setting being
-// read via Config; the fake ws config passes through defaults, so the test toggles the
-// manifest-parsed default by intercepting Config's getConfiguration - simpler: drive settings
-// through workspace.getConfiguration's captured values.
 const tests = {
-	async 'a play stops the previous jobs first, then the new run-code goes out (replace semantics)'() {
+	async 'a play stops the previous jobs first, then the new per-block run-codes go out (replace semantics)'() {
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		booted(main, 3)
 		const last = oscSenders.at(-1)
 		last.sent.length = 0
 
+		// Single-block document: should send 1 /run-code with cell key
 		main.runCode('live_loop :flibble do\n  sample :ambi_choir\n  sleep 1\nend')
 		await flush()
 		await flush()
 
 		const addresses = last.sent.map((m) => m.address)
 		const stopIdx = addresses.indexOf('/stop-all-jobs')
-		const runIdx = addresses.indexOf('/run-code')
+		const runCodeIndices = addresses.map((a, i) => (a === '/run-code' ? i : -1)).filter((i) => i !== -1)
 		assert.ok(stopIdx !== -1, 'stop-all-jobs must be sent on play (replace semantics)')
-		assert.ok(runIdx !== -1, 'run-code must follow')
-		assert.ok(stopIdx < runIdx, 'stop must come BEFORE the new run')
+		assert.strictEqual(runCodeIndices.length, 1, 'single block sends one run-code')
+		assert.ok(stopIdx < runCodeIndices[0], 'stop must come BEFORE the new run')
 		main.stopAllJobs()
 	},
 
@@ -130,12 +127,11 @@ const tests = {
 			0,
 			'no stop when layering is chosen',
 		)
-		assert.ok(addresses.includes('/run-code'))
+		const runCodeCount = addresses.filter((a) => a === '/run-code').length
+		assert.strictEqual(runCodeCount, 1, 'single block sends one run-code')
 		main.stopAllJobs()
 	},
 }
-
-const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 async function runAll() {
 	let failures = 0

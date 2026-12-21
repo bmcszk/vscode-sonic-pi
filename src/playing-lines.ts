@@ -1,8 +1,11 @@
 import * as vscode from 'vscode'
 import { FlashPaint } from './cell-flash-map'
+import type { DecoratableEditor } from './decoratable-editor'
 
 const FLASH_TTL_MS = 250
 const DECORATION_END_CHARACTER = 1000
+// A file run reports under the daemon default workspace; a notebook run reports the joined cell
+// keys it sent.
 const OUR_RUN_WORKSPACE = 'eval'
 
 export interface PlayingLineSettings {
@@ -11,13 +14,9 @@ export interface PlayingLineSettings {
 	showPlayingLineHighlight(): boolean
 }
 
-export interface PlayingLineEditor {
-	setDecorations(decorationType: vscode.TextEditorDecorationType, ranges: vscode.Range[]): void
-}
-
 export interface PlayingLineHighlighterDeps {
 	config: PlayingLineSettings
-	editor?: () => PlayingLineEditor | undefined
+	editor?: () => DecoratableEditor | undefined
 	// Notebook runs flash joined-script lines, which belong to one cell editor rather than a file.
 	flashTarget?: (workspace: string, line: number) => FlashPaint
 	now?: () => number
@@ -26,29 +25,37 @@ export interface PlayingLineHighlighterDeps {
 }
 
 interface ActiveLine {
-	editor: PlayingLineEditor
 	range: vscode.Range
+	// Lit until the run that owns it ends; a line no run has claimed yet keeps its own deadline.
+	playing: boolean
 	expiresAt: number
 }
 
-// Turns Sonic Pi's /flash (workspace, line) into the GUI's transient line background:
-// a flashed line stays lit for 250 ms, and repeated triggers refresh it instead of stacking.
+// Turns Sonic Pi's /flash (workspace, line) into the GUI's transient line background: a flashed
+// line stays lit for 250 ms, and repeated triggers refresh it instead of stacking. A line of a
+// run the daemon reported as playing stays lit until that run ends.
 export class PlayingLineHighlighter {
 	private readonly config: PlayingLineSettings
-	private readonly editor: () => PlayingLineEditor | undefined
+	private readonly editor: () => DecoratableEditor | undefined
 	private readonly flashTarget: (workspace: string, line: number) => FlashPaint
 	private readonly now: () => number
 	private readonly schedule: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>
 	private readonly cancel: (timer: ReturnType<typeof setTimeout>) => void
 	private readonly decorationType: vscode.TextEditorDecorationType
 	private readonly activeLines = new Map<number, ActiveLine>()
-	private paintedEditors = new Set<PlayingLineEditor>()
+	// The document the live run's flashes belong to, and the document each lit line belongs to: a
+	// flash paints only while its run's document is the one in the editor. One GUI session plays
+	// one script at a time, so a new run replaces the previous run's document.
+	private readonly runDocument: { document: string | undefined } = { document: undefined }
+	private readonly lineDocuments = new Map<number, string>()
+	private paintedEditors = new Set<DecoratableEditor>()
 	private sweepTimer: ReturnType<typeof setTimeout> | undefined
+	private sweepAt = 0
 
 	constructor(deps: PlayingLineHighlighterDeps) {
 		this.config = deps.config
 		this.editor = deps.editor ?? (() => vscode.window.activeTextEditor)
-		this.flashTarget = deps.flashTarget ?? ((_workspace, line) => ({ kind: 'file', line }))
+		this.flashTarget = deps.flashTarget ?? sameLineOfFile
 		this.now = deps.now ?? (() => Date.now())
 		this.schedule = deps.schedule ?? ((callback, delayMs) => setTimeout(callback, delayMs))
 		this.cancel = deps.cancel ?? ((timer) => clearTimeout(timer))
@@ -59,35 +66,62 @@ export class PlayingLineHighlighter {
 		})
 	}
 
-	// The daemon reports file-absolute lines because a file run is sent with its file position
-	// already in place (a fragment is comment-padded up to its start line). A notebook run reports
-	// lines of the joined script instead, so the target decides which line of which editor it is.
+	// File runs report file-absolute lines and notebook runs joined-script lines, so the target
+	// decides which line of which editor it is; an undocked flash keeps the 250 ms blip.
 	flash(workspace: string, line: number): void {
-		if (workspace !== OUR_RUN_WORKSPACE || !this.config.showPlayingLineHighlight()) {
-			return
-		}
-		if (!Number.isInteger(line) || line < 1) {
-			return
-		}
+		if (!Number.isInteger(line) || line < 1) return
+		if (!this.config.showPlayingLineHighlight()) return
 		const target = this.flashTarget(workspace, line)
-		if (target.kind === 'none') {
-			return
-		}
+		if (target.kind === 'none') return
+		if (!this.isPaintable(workspace, target)) return
 		const editor = this.editor()
-		if (!editor) {
-			return
+		if (!editor) return
+		const document = this.runDocument.document
+		if (document === undefined) {
+			const focusedDocument = editor.document.uri.toString()
+			this.lightLine(target.line, focusedDocument, false)
+		} else if (this.paintsForRun(document, editor)) {
+			this.lightLine(target.line, document, true)
 		}
-		const editorLine = target.line - 1
-		const expiresAt = this.now() + FLASH_TTL_MS
-		const active = this.activeLines.get(editorLine)
-		if (active) {
-			active.expiresAt = expiresAt
-		} else {
-			this.activeLines.set(editorLine, {
-				editor,
-				range: new vscode.Range(editorLine, 0, editorLine, DECORATION_END_CHARACTER),
-				expiresAt,
-			})
+		this.paint()
+		this.scheduleSweep()
+	}
+
+	// The daemon named the job that is playing: its lines stay lit until the run ends, whatever
+	// the flash TTL would do to them. A notification, not a repaint: the run-start listener runs
+	// inside the daemon event, and making the editors update there is the caller's turn to take.
+	runStarted(document: string | undefined): void {
+		if (document === undefined) return
+		this.runDocument.document = document
+		this.claimLines(document)
+	}
+
+	runEnded(): void {
+		const document = this.runDocument.document
+		this.runDocument.document = undefined
+		if (document === undefined) return
+		this.releaseLines(document)
+		this.paint()
+		this.scheduleSweep()
+	}
+
+	// The whole session went quiet: no run is left to keep a line lit.
+	endAllRuns(): void {
+		this.runDocument.document = undefined
+		this.lineDocuments.clear()
+		for (const [line, active] of this.activeLines) {
+			if (active.playing) this.activeLines.delete(line)
+		}
+		this.paint()
+		this.scheduleSweep()
+	}
+
+	// An edit rewrote the document's lines from `firstChangedLine` on: the daemon's lines no longer
+	// mean what the user reads, so the stale ones go dark until the run reports again.
+	forgetLines(document: string, firstChangedLine: number): void {
+		for (const [line, active] of this.activeLines) {
+			if (this.lineDocuments.get(line) !== document) continue
+			if (active.range.start.line >= firstChangedLine - 1) this.activeLines.delete(line)
 		}
 		this.paint()
 		this.scheduleSweep()
@@ -95,10 +129,9 @@ export class PlayingLineHighlighter {
 
 	clear(): void {
 		this.activeLines.clear()
-		if (this.sweepTimer !== undefined) {
-			this.cancel(this.sweepTimer)
-			this.sweepTimer = undefined
-		}
+		this.lineDocuments.clear()
+		this.runDocument.document = undefined
+		this.cancelSweep()
 		this.paint()
 	}
 
@@ -107,11 +140,63 @@ export class PlayingLineHighlighter {
 		this.decorationType.dispose()
 	}
 
-	private scheduleSweep(): void {
-		if (this.sweepTimer !== undefined || this.activeLines.size === 0) {
+	// A notebook run's joined cell-URI workspace paints only where its target resolved to a cell.
+	private isPaintable(workspace: string, target: FlashPaint): boolean {
+		return workspace === OUR_RUN_WORKSPACE || target.kind === 'in-cell'
+	}
+
+	// A flash paints only into the editor showing the document its run belongs to. A run whose
+	// dock names another document keeps its lines dark here rather than lighting the wrong file.
+	private paintsForRun(document: string, editor: DecoratableEditor): boolean {
+		return editor.document.uri.toString() === document
+	}
+
+	// A line already lit keeps the stronger of the two, so the run's claim outlives later blips.
+	private lightLine(line: number, document: string, playing: boolean): void {
+		const editorLine = line - 1
+		const range = new vscode.Range(editorLine, 0, editorLine, DECORATION_END_CHARACTER)
+		const active = this.activeLines.get(line)
+		if (active) {
+			active.expiresAt = this.now() + FLASH_TTL_MS
+			active.playing = active.playing || playing
 			return
 		}
-		const nextExpiry = Math.min(...[...this.activeLines.values()].map((active) => active.expiresAt))
+		const lit: ActiveLine = { range, playing, expiresAt: this.now() + FLASH_TTL_MS }
+		this.activeLines.set(line, lit)
+		this.lineDocuments.set(line, document)
+	}
+
+	// The daemon reports the job once its code is already sending flashes, so the lines lit before
+	// the announcement are the run's lines too.
+	private claimLines(document: string): void {
+		for (const [line, active] of this.activeLines) {
+			if (this.lineDocuments.get(line) !== document) continue
+			active.playing = true
+		}
+	}
+
+	private releaseLines(document: string): void {
+		for (const [line, active] of this.activeLines) {
+			const owned = this.lineDocuments.get(line) === document
+			if (owned && active.playing) this.activeLines.delete(line)
+		}
+	}
+
+	// The next sweep is due at the earliest live deadline. A repeat flash moves its line's deadline
+	// forward, so a timer armed for the old one is re-armed rather than left to fire early.
+	private scheduleSweep(): void {
+		if (this.activeLines.size === 0) {
+			this.cancelSweep()
+			return
+		}
+		const nextExpiry = this.earliestDeadline()
+		if (!Number.isFinite(nextExpiry)) {
+			this.cancelSweep()
+			return
+		}
+		if (this.sweepTimer !== undefined && this.sweepAt === nextExpiry) return
+		this.cancelSweep()
+		this.sweepAt = nextExpiry
 		this.sweepTimer = this.schedule(
 			() => {
 				this.sweepTimer = undefined
@@ -122,31 +207,55 @@ export class PlayingLineHighlighter {
 		)
 	}
 
+	private earliestDeadline(): number {
+		const deadlines = [...this.activeLines.values()]
+			.filter((active) => !active.playing)
+			.map((active) => active.expiresAt)
+		if (deadlines.length === 0) return Infinity
+		return Math.min(...deadlines)
+	}
+
+	private cancelSweep(): void {
+		if (this.sweepTimer !== undefined) this.cancel(this.sweepTimer)
+		this.sweepTimer = undefined
+		this.sweepAt = 0
+	}
+
 	private sweep(): void {
 		const now = this.now()
 		for (const [line, active] of this.activeLines) {
-			if (active.expiresAt <= now) {
-				this.activeLines.delete(line)
-			}
+			const lapsed = !active.playing && active.expiresAt <= now
+			if (lapsed) this.activeLines.delete(line)
 		}
 		this.paint()
 	}
 
+	// Only an editor that shows something of the run receives a decoration: a focused file of another
+	// run is left alone rather than swept with empty ranges on every flash.
 	private paint(): void {
-		const rangesByEditor = new Map<PlayingLineEditor, vscode.Range[]>()
-		for (const active of this.activeLines.values()) {
-			const ranges = rangesByEditor.get(active.editor) ?? []
-			ranges.push(active.range)
-			rangesByEditor.set(active.editor, ranges)
-		}
-		for (const [editor, ranges] of rangesByEditor) {
+		const editor = this.editor()
+		const ranges = editor === undefined ? [] : this.rangesFor(editor)
+		if (editor !== undefined && ranges.length > 0) {
 			editor.setDecorations(this.decorationType, ranges)
+			this.paintedEditors = new Set([editor])
+			return
 		}
-		for (const editor of this.paintedEditors) {
-			if (!rangesByEditor.has(editor)) {
-				editor.setDecorations(this.decorationType, [])
-			}
+		for (const painted of this.paintedEditors) {
+			painted.setDecorations(this.decorationType, [])
 		}
-		this.paintedEditors = new Set(rangesByEditor.keys())
+		this.paintedEditors = new Set()
+	}
+
+	// Only the lines lit for the document this editor shows: a line of another run's file is dark
+	// here instead of lighting a line of the wrong script.
+	private rangesFor(editor: DecoratableEditor): vscode.Range[] {
+		const document = editor.document.uri.toString()
+		const ranges: vscode.Range[] = []
+		for (const [line, active] of this.activeLines) {
+			if (this.lineDocuments.get(line) === document) ranges.push(active.range)
+		}
+		return ranges
 	}
 }
+
+const sameLineOfFile = (_workspace: string, line: number): FlashPaint => ({ kind: 'file', line })

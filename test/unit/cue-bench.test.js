@@ -127,9 +127,22 @@ const tests = {
 		// The sync validation should fail fast
 		assert.ok(errorThrown, 'should throw when port is invalid')
 		assert.ok(
-			errorMessage.includes('cue port') || errorMessage.includes('port') || errorMessage.includes('unresolved'),
+			errorMessage.includes('cue port') ||
+				errorMessage.includes('port') ||
+				errorMessage.includes('unresolved'),
 			`error should mention port issue: ${errorMessage}`,
 		)
+	},
+
+	async 'close settles pending sends with an error'() {
+		// given a sender whose socket is still connecting, with a send queued behind it
+		const sender = new CueBenchSender(45678)
+		const sending = sender.sendTestCue('/test/pending', ['1'])
+		sending.catch(() => {})
+		// when the sender is closed before the connection is ready
+		sender.close()
+		// then the queued send rejects instead of hanging
+		await assert.rejects(sending, /closed/)
 	},
 
 	async 'sendTestCue async: invalid port gives clear error'() {
@@ -144,7 +157,9 @@ const tests = {
 		}
 		assert.ok(rejected, 'promise should reject when port is invalid')
 		assert.ok(
-			errorMessage.includes('cue port') || errorMessage.includes('port') || errorMessage.includes('unresolved'),
+			errorMessage.includes('cue port') ||
+				errorMessage.includes('port') ||
+				errorMessage.includes('unresolved'),
 			`error should mention port issue: ${errorMessage}`,
 		)
 	},

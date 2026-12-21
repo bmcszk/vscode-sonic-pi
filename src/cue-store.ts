@@ -41,12 +41,20 @@ export class CueStore {
 		this.filterText = substring ? substring : undefined
 	}
 
+	getFilter(): string | undefined {
+		return this.filterText
+	}
+
 	pause(): void {
 		this.paused = true
 	}
 
 	resume(): void {
 		this.paused = false
+	}
+
+	isPaused(): boolean {
+		return this.paused
 	}
 
 	clear(): void {

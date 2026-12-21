@@ -40,6 +40,7 @@ const fakeVscodeModule = {
 			return { dispose: () => {} }
 		},
 		workspaceFolders: [],
+		textDocuments: [],
 	},
 	commands: { executeCommand: async () => {} },
 }
@@ -189,9 +190,86 @@ const tests = {
 		assert.ok(infoMessages[0].actions.includes('Settings'))
 	},
 
+	async 'a first-spawn crash before handshake becomes ready when a later spawn signals ready'() {
+		const {
+			ensureLspClient,
+			getLspCapabilityStatus,
+			onLspClientReady,
+		} = require('../../out/lsp/shared-client.js')
+
+		// given: a client whose first spawn ends before the handshake and late respawns
+		const ready = []
+		onLspClientReady((client) => ready.push(client))
+		const client = makeFakeClient({ state: 'starting', stayStarting: true })
+		let signalReady
+		ensureLspClient(makeContext(), {
+			createClient: (onReady) => {
+				signalReady = onReady
+				return client
+			},
+		})
+		openHandlers[0](makeDocument('/tmp/crash.pi'))
+		await new Promise((resolve) => setTimeout(resolve, 10))
+		assert.strictEqual(getLspCapabilityStatus(), 'starting', 'first spawn left it starting')
+		assert.strictEqual(ready.length, 0, 'no ready listener fired yet')
+
+		// when: the respawn completes the handshake and emits its ready signal
+		assert.strictEqual(typeof signalReady, 'function', 'shared boot wires the per-spawn signal')
+		client.state = 'ready'
+		signalReady()
+
+		// then: capability is ready and the waiting registrar saw the client
+		assert.strictEqual(getLspCapabilityStatus(), 'ready')
+		assert.strictEqual(ready.length, 1)
+		assert.strictEqual(ready[0], client)
+		assert.ok(
+			outputLines.some((line) => line.includes('capability: ready')),
+			'transition logged: ' + JSON.stringify(outputLines),
+		)
+	},
+
+	async 'repeated ready signals for the same client notify listeners once'() {
+		const {
+			ensureLspClient,
+			getLspCapabilityStatus,
+			onLspClientReady,
+		} = require('../../out/lsp/shared-client.js')
+
+		// given: a registrar subscribed before boot
+		const ready = []
+		onLspClientReady((client) => ready.push(client))
+		const client = makeFakeClient({ state: 'starting', stayStarting: true })
+		let signalReady
+		ensureLspClient(makeContext(), {
+			createClient: (onReady) => {
+				signalReady = onReady
+				return client
+			},
+		})
+		openHandlers[0](makeDocument('/tmp/repeat.pi'))
+		await new Promise((resolve) => setTimeout(resolve, 10))
+		assert.strictEqual(typeof signalReady, 'function', 'shared boot wires the per-spawn signal')
+
+		// when: two spawns signal ready for the same client
+		client.state = 'ready'
+		signalReady()
+		signalReady()
+
+		// then: the listener fires once and the transition is logged once
+		assert.strictEqual(getLspCapabilityStatus(), 'ready')
+		assert.strictEqual(ready.length, 1)
+		assert.strictEqual(
+			outputLines.filter((line) => line.includes('capability: ready')).length,
+			1,
+		)
+	},
+
 	async 'ready client flips status from starting to ready and fires the ready listener'() {
-		const { ensureLspClient, getLspCapabilityStatus, onLspClientReady } =
-			require('../../out/lsp/shared-client.js')
+		const {
+			ensureLspClient,
+			getLspCapabilityStatus,
+			onLspClientReady,
+		} = require('../../out/lsp/shared-client.js')
 
 		// given: a registrar subscribing for readiness before any boot
 		const ready = []

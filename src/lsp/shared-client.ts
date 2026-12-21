@@ -10,7 +10,7 @@ export type LspCapability =
 	| 'degraded:respawn-exhausted'
 
 export interface SharedLspClientOptions {
-	createClient?: () => LspClient
+	createClient?: (onReady: () => void) => LspClient
 	resolveServerPath?: () => string | null
 }
 
@@ -22,6 +22,7 @@ const SETTINGS_ACTION = 'Settings'
 let capability: LspCapability = 'starting'
 let started = false
 let hintShown = false
+let settledClient: LspClient | undefined
 let outputChannel: vscode.OutputChannel | undefined
 const readyListeners: Array<(client: LspClient) => void> = []
 
@@ -59,8 +60,9 @@ const classifyCapability = (client: LspClient): LspCapability => {
 }
 
 const settleCapability = (client: LspClient): void => {
-	if (capability !== 'starting') return
 	const next = classifyCapability(client)
+	if (next === 'starting' || settledClient === client) return
+	settledClient = client
 	logTransition(next)
 	if (next === 'unavailable:no-binary') showUnavailableHint(NO_BINARY_HINT)
 	else if (next === 'unavailable:no-bundler') showUnavailableHint(NO_BUNDLER_HINT)
@@ -85,7 +87,7 @@ const rubyLspEnabled = (): boolean =>
 
 export const ensureLspClient = (context: vscode.ExtensionContext, options: SharedLspClientOptions = {}) => {
 	if (!outputChannel) outputChannel = vscode.window.createOutputChannel(OUTPUT_CHANNEL_NAME)
-	const onFirstPiDocument = vscode.workspace.onDidOpenTextDocument((document) => {
+	const onPiDocument = (document: vscode.TextDocument): void => {
 		if (started || document.languageId !== 'sonic-pi') return
 		if (!rubyLspEnabled()) {
 			started = true
@@ -93,12 +95,17 @@ export const ensureLspClient = (context: vscode.ExtensionContext, options: Share
 			return
 		}
 		let client: LspClient | undefined
+		const signalReady = (): void => {
+			if (client) settleCapability(client)
+		}
 		if (options.createClient) {
-			client = options.createClient()
+			client = options.createClient(signalReady)
 		} else {
 			const serverPath = options.resolveServerPath?.() ?? resolveRubyLspPathFromConfig()
 			const workspaceFolderUri = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
-			if (serverPath && workspaceFolderUri) client = new LspClient({ serverPath, workspaceFolderUri })
+			if (serverPath && workspaceFolderUri) {
+				client = new LspClient({ serverPath, workspaceFolderUri, onReady: signalReady })
+			}
 		}
 		if (!client) {
 			started = true
@@ -108,13 +115,15 @@ export const ensureLspClient = (context: vscode.ExtensionContext, options: Share
 		}
 		started = true
 		bootSharedClient(context, client)
-	})
-	context.subscriptions.push(onFirstPiDocument)
+	}
+	context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(onPiDocument))
+	for (const document of vscode.workspace.textDocuments) onPiDocument(document)
 }
 
 export const resetSharedLspClientForTesting = (): void => {
 	started = false
 	hintShown = false
 	capability = 'starting'
+	settledClient = undefined
 	readyListeners.length = 0
 }
