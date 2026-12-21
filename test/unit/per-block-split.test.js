@@ -92,6 +92,8 @@ const BLOCK_C = 'live_loop :c do\n  play 64\n  sleep 1\nend'
 
 const DOC_TWO_BLOCKS = `${BLOCK_A}\n\n${BLOCK_B}`
 const DOC_THREE_BLOCKS = `${BLOCK_A}\n\n${BLOCK_B}\n\n${BLOCK_C}`
+const DOC_LEADING_SETTINGS = `use_bpm 90\n\n${BLOCK_A}`
+const DOC_SETTINGS_ONLY = 'use_bpm 90\n\nuse_synth :beep'
 
 const tests = {
 	async 'whole-file run with two playable blocks sends two /run-code messages, each with its own cell key'() {
@@ -126,6 +128,57 @@ const tests = {
 		const code1 = runCodes[1].args[1]
 		assert.ok(code0.includes('live_loop :a'), 'first block code must contain block A')
 		assert.ok(code1.includes('live_loop :b'), 'second block code must contain block B')
+	},
+
+	async 'a whole-file run with leading settings carries them in the first block payload'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 13)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.runCode(DOC_LEADING_SETTINGS)
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(
+			runCodes.length,
+			1,
+			`expected 1 /run-code send, got ${runCodes.length}`,
+		)
+		const code = runCodes[0].args[1]
+		assert.ok(code.includes('use_bpm 90'), 'first block payload must carry the leading setting')
+		const lines = code.split('\n')
+		assert.strictEqual(lines[0], 'use_bpm 90', 'the setting keeps its file line position')
+		assert.strictEqual(
+			lines[2],
+			'live_loop :a do',
+			'first block line stays file-absolute inside the combined payload',
+		)
+	},
+
+	async 'a settings-only file with no playable block sends its settings exactly once'() {
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 14)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		main.runCode(DOC_SETTINGS_ONLY)
+		await flush()
+		await flush()
+
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(
+			runCodes.length,
+			1,
+			`expected 1 /run-code send, got ${runCodes.length}`,
+		)
+		const code = runCodes[0].args[1]
+		assert.ok(code.includes('use_bpm 90'), 'settings line must reach the daemon')
+		assert.ok(code.includes('use_synth :beep'), 'every setting line must reach the daemon')
+		assert.strictEqual(code.match(/use_bpm 90/g).length, 1, 'settings must be sent exactly once')
 	},
 
 	async 'whole-file run with three playable blocks sends three /run-code messages'() {

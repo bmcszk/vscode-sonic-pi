@@ -184,7 +184,7 @@ const ASSIGNMENT_LINE = /^\s*[a-z_]\w*\s*=[^=]/
 // define/defonce blocks only register a function; they stay useful as a live-coding "Load def" cell.
 const DEFINITION_LINE = /^\s*(define|defonce)\b/
 
-const SETTING_LINE = /^(use_[a-z_]+|set_[a-z_]+!|set!)[ (]/
+export const SETTING_LINE = /^(use_[a-z_]+|set_[a-z_]+!|set!)[ (]/
 
 function codeLens(line: number, title: string, command: string, args?: (string | number)[]): vscode.CodeLens {
 	return new vscode.CodeLens(new vscode.Range(line, 0, line, 0), { title, command, arguments: args })

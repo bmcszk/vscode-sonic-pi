@@ -4,7 +4,7 @@
 // keys when it sends the run and the first job it reports claims them: sending is the only moment
 // both the code and the run are in hand, and the dock of a file run does not exist yet on the first
 // play after activation - reading it there mapped no cell and let a mute reach the session stop.
-import { blocksOf, cellKeyFor, hasPlayableLine, isAssignmentOnly } from '../codelenses'
+import { SETTING_LINE, blocksOf, cellKeyFor, hasPlayableLine, isAssignmentOnly } from '../codelenses'
 
 export const DAEMON_DEFAULT_WORKSPACE = 'eval'
 const CELL_KEY_SEPARATOR = '|'
@@ -22,7 +22,9 @@ export const cellsOfRun = (joined: string | undefined): string[] => joined?.spli
 // The playable blocks a whole-file run is split into: each one is sent as its own /run-code with
 // its own cell key as workspace, so every live_loop gets its own daemon job and a per-cell mute
 // stops exactly that loop instead of the whole session. A block with no playable line (comments,
-// settings, assignment-only locals) would run as nothing, so it is left out.
+// assignment-only locals) would run as nothing, so it is left out; the leading settings lines ride
+// the first block's payload so the file's tempo and synth bindings still reach the daemon, and a
+// settings-only file sends one settings run.
 export interface WholeFileBlock {
 	line: number
 	cellKey: string
@@ -30,13 +32,42 @@ export interface WholeFileBlock {
 }
 
 export function wholeFileBlocks(text: string): WholeFileBlock[] {
-	return blocksOf(text)
-		.filter((block) => hasPlayableLine(block.text) && !isAssignmentOnly(block.text))
-		.map((block) => ({
-			line: block.line,
-			cellKey: cellKeyFor(block.line, block.text),
-			paddedCode: '#\n'.repeat(block.line) + block.text,
-		}))
+	const playableBlocks = blocksOf(text).filter(
+		(block) => hasPlayableLine(block.text) && !isAssignmentOnly(block.text),
+	)
+	if (playableBlocks.length === 0) {
+		return settingsOnlyBlocks(text)
+	}
+	const firstBlockLine = playableBlocks[0].line
+	const leadingSettings = leadingSettingsCode(text, firstBlockLine)
+	return playableBlocks.map((block, index) => ({
+		line: block.line,
+		cellKey: cellKeyFor(block.line, block.text),
+		paddedCode: index === 0 ? leadingSettings + block.text : '#\n'.repeat(block.line) + block.text,
+	}))
+}
+
+function leadingSettingsCode(text: string, firstBlockLine: number): string {
+	const lines = text.split(/\r?\n/).slice(0, firstBlockLine)
+	return lines.length === 0 ? '' : lines.map(settingsOrCommentLine).join('\n') + '\n'
+}
+
+function settingsOnlyBlocks(text: string): WholeFileBlock[] {
+	const lines = text.split(/\r?\n/)
+	if (!lines.some((raw) => SETTING_LINE.test(raw.trim()))) return []
+	return [
+		{
+			line: 0,
+			cellKey: cellKeyFor(0, text),
+			paddedCode: lines.map(settingsOrCommentLine).join('\n'),
+		},
+	]
+}
+
+function settingsOrCommentLine(raw: string): string {
+	const trimmed = raw.trim()
+	if (trimmed === '' || trimmed.startsWith('#') || SETTING_LINE.test(trimmed)) return raw
+	return '#'
 }
 
 // A spawn that fails to start (missing interpreter, missing launcher) emits 'error' and never
