@@ -6,8 +6,18 @@ const assert = require('assert')
 const Module = require('module')
 const { EventEmitter } = require('events')
 
-const CONNECTION_LOST =
-	'Daemon SuperSonic Conn: connection lost (EOFError: connection closed) - reconnecting'
+class FakeVsCodeEventEmitter {
+	constructor() {
+		this.event = (_listener) => ({ dispose() {} })
+	}
+	fire() {}
+	dispose() {}
+}
+
+const CONNECTION_LOST = 'Daemon SuperSonic Conn: connection lost (EOFError: connection closed) - reconnecting'
+// The restart retires the old daemon before it boots the fresh one; the stand-in leaves on the
+// fallback kill that ends the graceful wait, so the fresh spawn only exists after the deadline.
+const GRACEFUL_DEADLINE_MS = 2000
 
 const loggedLines = []
 const errorsShown = []
@@ -17,11 +27,17 @@ let spawnedServer
 class FakeOscSender {
 	constructor(port) {
 		this.port = port
+		this.errorHandlers = []
 	}
+	onError(callback) {
+		this.errorHandlers.push(callback)
+	}
+	send() {}
+	dispose() {}
 }
 
 const vscodeStub = {
-	EventEmitter,
+	EventEmitter: FakeVsCodeEventEmitter,
 	Range: class {},
 	Selection: class {},
 	TextEditorRevealType: { InCenterIfOutsideViewport: 0 },
@@ -33,6 +49,7 @@ const vscodeStub = {
 			dispose() {},
 		}),
 		createTextEditorDecorationType: () => ({}),
+		createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
 		showErrorMessage: async (message) => {
 			errorsShown.push(message)
 			return undefined
@@ -50,7 +67,14 @@ const childProcessStub = {
 		const proc = new EventEmitter()
 		proc.stdout = new EventEmitter()
 		proc.stderr = new EventEmitter()
-		proc.kill = () => killCalls.push('kill')
+		// The stand-in daemon has no /exit handler, so the graceful deadline ends in the
+		// fallback kill: a signal death, the way the real child reports it.
+		proc.exitCode = null
+		proc.signalCode = null
+		proc.kill = () => {
+			killCalls.push('kill')
+			proc.emit('exit', null, 'SIGTERM')
+		}
 		spawnedServer = proc
 		return proc
 	},
@@ -68,7 +92,10 @@ const { Main } = require('../../out/source-runner/main.js')
 
 function booted(main, tokenOffset) {
 	const started = main.startServer()
-	spawnedServer.stdout.emit('data', Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}`))
+	spawnedServer.stdout.emit(
+		'data',
+		Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}`),
+	)
 	return started
 }
 
@@ -82,6 +109,7 @@ const tests = {
 	'offers Restart Server when the daemon reports audio connection loss': () => {
 		reset()
 		const main = new Main()
+		main.spiderServerScanner = () => undefined
 		booted(main, 3)
 		spawnedServer.stderr.emit('data', Buffer.from(CONNECTION_LOST + '\n'))
 		assert.deepStrictEqual(errorsShown, ['Sonic Pi: Audio server connection lost'])
@@ -95,6 +123,7 @@ const tests = {
 	'debounces repeated connection-loss lines within the outage window': () => {
 		reset()
 		const main = new Main()
+		main.spiderServerScanner = () => undefined
 		booted(main, 3)
 		spawnedServer.stderr.emit('data', Buffer.from(CONNECTION_LOST + '\n'))
 		spawnedServer.stderr.emit('data', Buffer.from('Daemon SuperSonic Conn: reconnected\n'))
@@ -108,6 +137,7 @@ const tests = {
 	'no notification for run-completion pause lines or unrelated stderr': () => {
 		reset()
 		const main = new Main()
+		main.spiderServerScanner = () => undefined
 		booted(main, 3)
 		spawnedServer.stderr.emit('data', Buffer.from('Pausing SuperSonic Audio Server\n'))
 		spawnedServer.stderr.emit('data', Buffer.from('some noise\n'))
@@ -118,6 +148,7 @@ const tests = {
 	'restarting kills the current daemon process and boots a fresh one': async () => {
 		reset()
 		const main = new Main()
+		main.spiderServerScanner = () => undefined
 		await Promise.all([
 			booted(main, 3),
 			sleep(0).then(() => {
@@ -127,7 +158,9 @@ const tests = {
 		])
 		const first = spawnedServer
 		const restart = main.restartServer()
-		await sleep(0)
+		// The restart retires the old daemon first: the stand-in has no /exit handler, so the
+		// fallback kill ends the graceful wait and only then does the fresh spawn happen.
+		await sleep(GRACEFUL_DEADLINE_MS)
 		const fresh = spawnedServer
 		fresh.stdout.emit('data', Buffer.from('38881 38878 38877 38879 4560 734224294'))
 		await restart

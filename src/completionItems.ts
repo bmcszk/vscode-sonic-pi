@@ -2,12 +2,27 @@ import * as vscode from 'vscode'
 import { getValidArgumentsAtPosition } from './argsParser'
 import { samples, synths, fx, commands } from './builtins/builtins'
 
+const symbolCompletionItems = (
+	document: vscode.TextDocument,
+	position: vscode.Position,
+	keyword: string,
+	entries: { id: string; name: string; detail: string }[],
+): vscode.CompletionItem[] => {
+	const line = document.lineAt(position.line).text
+	if (!line.includes(keyword)) return []
+	if (line.includes(',') && line.indexOf(',') < position.character) return []
+	return entries.map((entry) => ({
+		label: entry.id,
+		insertText: entry.id,
+		detail: entry.name,
+		documentation: entry.detail,
+	}))
+}
+
 export class CommandCompletionItemProvider implements vscode.CompletionItemProvider {
 	provideCompletionItems(
 		document: vscode.TextDocument,
 		position: vscode.Position,
-		token: vscode.CancellationToken,
-		context: vscode.CompletionContext,
 	): vscode.ProviderResult<vscode.CompletionItem[] | vscode.CompletionList<vscode.CompletionItem>> {
 		if (document.lineAt(position.line).firstNonWhitespaceCharacterIndex < position.character) {
 			return []
@@ -19,90 +34,44 @@ export class CommandCompletionItemProvider implements vscode.CompletionItemProvi
 }
 
 export class SampleCompletionItemProvider implements vscode.CompletionItemProvider {
-	static triggerCharacters = [':']
+	static triggerCharacters = [':', ',']
 
 	provideCompletionItems(
 		document: vscode.TextDocument,
 		position: vscode.Position,
-		token: vscode.CancellationToken,
-		context: vscode.CompletionContext,
 	): vscode.ProviderResult<vscode.CompletionItem[] | vscode.CompletionList<vscode.CompletionItem>> {
-		if (!document.lineAt(position.line).text.includes('sample')) {
-			return []
-		}
-		const line = document.lineAt(position.line).text
-		if (line.includes(',') && line.indexOf(',') < position.character) {
-			return []
-		}
-		return samples.map((sample) => ({
-			label: sample.id,
-			insertText: sample.id,
-			detail: sample.name,
-			documentation: sample.detail,
-		}))
+		return symbolCompletionItems(document, position, 'sample', samples)
 	}
 }
 
 export class SynthCompletionItemProvider implements vscode.CompletionItemProvider {
-	static triggerCharacters = [':']
+	static triggerCharacters = [':', ',']
 
 	provideCompletionItems(
 		document: vscode.TextDocument,
 		position: vscode.Position,
-		token: vscode.CancellationToken,
-		context: vscode.CompletionContext,
 	): vscode.ProviderResult<vscode.CompletionItem[] | vscode.CompletionList<vscode.CompletionItem>> {
-		if (!document.lineAt(position.line).text.includes('synth')) {
-			return []
-		}
-		const line = document.lineAt(position.line).text
-		if (line.includes(',') && line.indexOf(',') < position.character) {
-			return []
-		}
-		return synths.map((synth) => ({
-			label: synth.id,
-			insertText: synth.id,
-			detail: synth.name,
-			documentation: synth.detail,
-		}))
+		return symbolCompletionItems(document, position, 'synth', synths)
 	}
 }
 
 export class FxCompletionItemProvider implements vscode.CompletionItemProvider {
-	static triggerCharacters = [':']
+	static triggerCharacters = [':', ',']
 
 	provideCompletionItems(
 		document: vscode.TextDocument,
 		position: vscode.Position,
-		token: vscode.CancellationToken,
-		context: vscode.CompletionContext,
 	): vscode.ProviderResult<vscode.CompletionItem[] | vscode.CompletionList<vscode.CompletionItem>> {
-		if (!document.lineAt(position.line).text.includes('with_fx')) {
-			return []
-		}
-
-		const line = document.lineAt(position.line).text
-		if (line.includes(',') && line.indexOf(',') < position.character) {
-			return []
-		}
-
-		return fx.map((fx) => ({
-			label: fx.id,
-			insertText: fx.id,
-			detail: fx.name,
-			documentation: fx.detail,
-		}))
+		return symbolCompletionItems(document, position, 'with_fx', fx)
 	}
 }
 
 export class ArgumentsCompletionItemProvider implements vscode.CompletionItemProvider {
-	static triggerCharacters = []
+	static triggerCharacters = [':', ',']
 
 	provideCompletionItems(
 		document: vscode.TextDocument,
 		position: vscode.Position,
-		token: vscode.CancellationToken,
-		context: vscode.CompletionContext,
 	): vscode.ProviderResult<vscode.CompletionItem[] | vscode.CompletionList<vscode.CompletionItem>> {
 		return getValidArgumentsAtPosition(document, position).map((item) => ({
 			...item,

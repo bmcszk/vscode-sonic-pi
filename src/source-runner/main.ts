@@ -21,69 +21,173 @@
 // SOFTWARE.
 
 import * as vscode from 'vscode'
-import { TextDecoder } from 'util'
-const fs = require('fs')
-const os = require('os')
-const child_process = require('child_process')
+import * as child_process from 'child_process'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import OSC from 'osc-js'
+import * as utf8 from 'utf8'
 import { OscSender } from './oscsender'
-import { parseDaemonStdout } from './daemonstdout'
-const OSC = require('osc-js')
-const utf8 = require('utf8')
-const { v4: uuidv4 } = require('uuid')
+import { CueBenchSender } from '../cue-bench'
+import { parseDaemonStdout, resolveOscCuesPort } from './daemonstdout'
 import { Config } from './config'
+import {
+	findRunningSpiderServer,
+	probeRoute,
+	probeSpider,
+	SpiderPorts,
+	SpiderProbe,
+	takeOverRoute,
+	DaemonExitRoute,
+} from '../attach'
+import { shouldAutoStartGamepad, shouldAutoStartMidi } from '../midi'
 import { Range, TextEditor, window } from 'vscode'
+import { registerOscHandlers } from './osc-handlers'
+import { LiveLoopScopeStore } from '../live-loop-scope'
+import * as senders from './senders'
+import * as events from './main-events'
+import { cellsOfRun, wholeFileBlocks, wireBootFailure } from './run-cells'
+
+// OSC payloads from the Sonic Pi daemon: integer fields and text fields.
+type OscArg = number | string
 
 export class Main {
-	rootPath: string
-	rubyPath: string
-	daemonLauncherPath: string
-	samplePath: string
-	spUserPath: string
-	spUserTmpPath: string
-	logPath: string
-	serverErrorLogPath: string
-	serverOutputLogPath: string
-	guiLogPath: string
-	processLogPath: string
-	scsynthLogPath: string
+	receiving = true
+	rootPath!: string
+	rubyPath!: string
+	daemonLauncherPath!: string
+	samplePath!: string
+	spUserPath!: string
+	spUserTmpPath!: string
+	logPath!: string
+	serverErrorLogPath!: string
+	serverOutputLogPath!: string
+	guiLogPath!: string
+	processLogPath!: string
+	scsynthLogPath!: string
 
-	onRunStarted = new vscode.EventEmitter<number>()
-	onRunEnded = new vscode.EventEmitter<number>()
-	onFlash = new vscode.EventEmitter<{ workspace: string; line: number }>()
-	onServerRestart: (() => void) | undefined = undefined
+	// Outstanding /buffer-beautify request: buffer id and the promise resolving with
+	// the daemon's /buffer/replace reply. One request at a time (beautify is modal).
+	pendingBeautify:
+		| {
+				bufferId: string
+				resolve: (reply: { content: string; line: number; index: number }) => void
+		  }
+		| undefined
 
-	guiSendToServerPort: number
-	daemonPort: number
-	guiListenToServerPort: number
-	serverListenToGuiPort: number
-	serverOscCuesPort: number
-	serverSendToGuiPort: number
-	scsynthPort: number
-	scsynthSendPort: number
+	onCue = events.onCue
+	onRunStarted = events.onRunStarted
+	onWorkspaceStarted = events.onWorkspaceStarted
+	onRunEnded = events.onRunEnded
+	onAllRunsCompleted = events.onAllRunsCompleted
+	onFlash = events.onFlash
+	onMixerSettings = events.onMixerSettings
+	onServerState = events.onServerState
+	onServerRestart = events.onServerRestart
+	onReceiverOpened = events.onReceiverOpened
+	onReceiverFailed = events.onReceiverFailed
+	onVersion = events.onVersion
+	onSessionBpm = events.onSessionBpm
+	onLinkBpm = events.onLinkBpm
+	onLinkPeers = events.onLinkPeers
+	onSupersonicDevices = events.onSupersonicDevices
+	onLiveLoopScope = events.onLiveLoopScope
+	onLiveLoopScopeEnded = events.onLiveLoopScopeEnded
 
+	guiSendToServerPort!: number
+	daemonPort!: number
+	guiListenToServerPort!: number
+	serverOscCuesPort!: number
 	portsInitalized: Promise<OscSender>
 	portsInitalizedResolver!: (sender: OscSender) => void
-
-	logOutput: vscode.OutputChannel
-	cuesOutput: vscode.OutputChannel
-
-	serverStarted: boolean
-	daemonProcess: any
-
+	private sendQueueSender: OscSender | undefined
+	private oscReceiver: OSC | undefined
+	keepAliveTimer: ReturnType<typeof setInterval> | undefined
+	private keepAliveSender: OscSender | undefined
+	private keepAliveFailures = 0
+	// Daemon-audio needs its own socket (keepalive errors declare death), cached per port.
+	private daemonSender: OscSender | undefined
+	private daemonSenderPort = -1
+	private cueBenchSender: CueBenchSender | undefined
+	// Raw /supersonic/device-table args, unparsed (the picker owns the shape).
+	lastDeviceTable: OscArg[] = []
+	// The daemon's last device-list pushes, kept as the raw 'enabled<TAB>name' wire strings:
+	// the pickers parse them on dispatch (device-ports.ts), not on arrival.
+	lastMidiInPorts = ''
+	lastMidiOutPorts = ''
+	lastGamepads = ''
+	// Consecutive keepalive send errors before the daemon is declared dead. One ICMP
+	// hiccup is not death; three in a row means the destination port refuses everything.
+	private static readonly KEEPALIVE_FAILURE_LIMIT = 3
+	// How long a stopped daemon gets to honour /exit before the kill fallback lands. Spider's
+	// own teardown (jobs stop, ensure blocks run) happens inside this window.
+	private static readonly GRACEFUL_EXIT_DEADLINE_MS = 2000
+	// Live daemon runs: jobId -> the cell keys the run plays, joined like a workspace (run-cells.ts).
+	liveJobs = new Map<number, string>()
+	// The cell keys of the whole-file run sent last, held until the daemon names its job: captured at
+	// send time, because the first play after activation has no dock to read them back from.
+	pendingRunCells: string[] = []
+	// Job ids that already announced their start: a run id fires onRunStarted once, no matter
+	// whether the daemon's /run/started push or the /log/info line arrives first.
+	announcedRuns = new Set<number>()
+	// Job ids the daemon reported as ended: the log-line fallback must not revive them; a
+	// daemon generation that reuses an id does so through /run/started, which does revive it.
+	endedRuns = new Set<number>()
+	// The runtime announced /spider/ready for this generation: a duplicate push changes nothing.
+	runtimeReady = false
+	// The push during a graceful shutdown reported the stop itself: the restart's own report
+	// would be the same transition a second time.
+	private shutdownReported = false
+	// Live-loop pushes: which loops are alive right now and where their headers sit.
+	liveLoopScope = new LiveLoopScopeStore()
+	private senderContext(): senders.SenderContext {
+		return { send: (message) => this.sendOsc(message), token: this.guiUuid }
+	}
+	logOutput!: vscode.OutputChannel
+	cuesOutput!: vscode.OutputChannel
+	serverStarted!: boolean
+	midiAutoStartSent: boolean = false
+	gamepadAutoStartSent: boolean = false
+	daemonProcess: child_process.ChildProcess | undefined
+	restartInProgress = false
+	// One-shot: the next startServer must skip the attach scanner. While the killed daemon
+	// dies the scanner still sees it, and attaching routes plays to a corpse.
+	forceManagedBootOnce = false
+	// The adoption probe's answer port, held until startServer claims the reply port.
+	private probedReplyPort: number | undefined
 	// Timestamp of the last 'connection lost' notification, to debounce
 	// the burst of reconnect lines the daemon prints per audio outage.
 	lastAudioLossNotifiedAt = 0
-
-	platform: string
-	guiUuid: any
-	config: any
-
+	platform!: string
+	guiUuid!: number
+	config!: Config
+	spiderServerScanner: () => SpiderPorts | undefined = findRunningSpiderServer
+	// The adoption probe: hears /version on the route before the window claims it (tests stub it).
+	spiderProber: (spider: SpiderProbe) => Promise<{ answered: boolean; probePort: number }> = probeSpider
+	// The booter log's text (os.homedir() in production; tests hand it in).
+	daemonRouteLog: () => string = () => {
+		try {
+			return fs.readFileSync(this.daemonLogPath(), 'utf8')
+		} catch {
+			return ''
+		}
+	}
 	errorHighlightDecorationType = vscode.window.createTextEditorDecorationType({
 		border: '2px solid red',
 	})
-
 	constructor() {
-		// Set up path defaults based on platform
+		this.initializePaths()
+		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+
+		this.initializeOutputChannels()
+		this.registerAutoLaunchWatchers()
+	}
+
+	private initializeOutputChannels() {
+		this.cuesOutput = vscode.window.createOutputChannel('Sonic Pi Cues')
+		this.logOutput = vscode.window.createOutputChannel('Sonic Pi Log')
+	}
+	private initializePaths() {
 		this.platform = os.platform()
 		if (this.platform === 'win32') {
 			this.rootPath = 'C:/Program Files/Sonic Pi'
@@ -97,17 +201,13 @@ export class Main {
 		}
 		this.config = new Config()
 
-		// Override default root path if found in settings
 		if (this.config.sonicPiRootDirectory()) {
 			this.rootPath = this.config.sonicPiRootDirectory()
 		}
 
-		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
-
 		if (this.config.commandPath()) {
 			this.rubyPath = this.config.commandPath()
 		}
-
 		console.log('Using Sonic Pi root directory: ' + this.rootPath)
 		console.log('Using ruby: ' + this.rubyPath)
 
@@ -116,7 +216,6 @@ export class Main {
 		if (this.platform === 'win32') {
 			this.daemonLauncherPath = this.rootPath + '/app/server/ruby/bin/daemon.rb'
 		}
-
 		this.spUserPath = this.sonicPiHomePath() + '/.sonic-pi'
 		this.samplePath = this.rootPath + '/etc/samples'
 		this.spUserTmpPath = this.spUserPath + '/.writableTesterPath'
@@ -126,53 +225,37 @@ export class Main {
 		this.serverOutputLogPath = this.logPath + '/server-output.log'
 
 		this.guiLogPath = this.logPath + '/gui.log'
-
 		this.processLogPath = this.logPath + '/processes.log'
 		this.scsynthLogPath = this.logPath + '/scsynth.log'
 
 		this.daemonPort = -1
 		this.guiSendToServerPort = -1
 		this.guiListenToServerPort = -1
-
-		this.serverListenToGuiPort = -1
 		this.serverOscCuesPort = -1
 
-		this.serverSendToGuiPort = -1
-
-		this.scsynthPort = -1
-		this.scsynthSendPort = -1
-
-		// attempt to create log directory
 		if (!fs.existsSync(this.logPath)) {
 			fs.mkdirSync(this.logPath, { recursive: true })
 		}
-
-		this.cuesOutput = vscode.window.createOutputChannel('Cues')
-		this.logOutput = vscode.window.createOutputChannel('Log')
-		this.cuesOutput.show()
-		this.logOutput.show()
-
 		this.serverStarted = false
-
-		// this.oscSender = new OscSender()
-
-		// create an uuid for the editor
+		this.midiAutoStartSent = false
+		this.gamepadAutoStartSent = false
 		this.guiUuid = -1
+	}
 
-		// watch to see if the user opens a ruby or custom file and we need to start the server
+	private registerAutoLaunchWatchers() {
 		vscode.window.onDidChangeVisibleTextEditors((editors) => {
-			let launchAuto = this.config.launchSonicPiServerAutomatically()
+			const launchAuto = this.config.launchSonicPiServerAutomatically()
 			for (let i = 0; i < editors.length; i++) {
 				if (
 					launchAuto === 'ruby' &&
 					editors[i].document.languageId === 'sonic-pi' &&
 					!this.serverStarted
 				) {
-					this.startServer()
+					this.startServerReported()
 					break
 				}
 				if (launchAuto === 'custom') {
-					let customExtension = this.config.launchSonicPiServerCustomExtension()
+					const customExtension = this.config.launchSonicPiServerCustomExtension()
 					if (!customExtension) {
 						void vscode.window
 							.showErrorMessage(
@@ -191,21 +274,19 @@ export class Main {
 						editors[i].document.fileName.endsWith(customExtension) &&
 						!this.serverStarted
 					) {
-						this.startServer()
+						this.startServerReported()
 						break
 					}
 				}
 			}
 		})
 
-		// Update the mixer on the server if there are configuration changes
 		vscode.workspace.onDidChangeConfiguration((event) => {
 			if (event.affectsConfiguration('sonicpieditor')) {
 				this.updateMixerSettings()
 			}
 		})
 	}
-
 	// Some installs nest the ruby server under app/ (pacman, Windows); others keep it at the root.
 	daemonLauncherPathFor(rootPath: string): string {
 		const appLayoutPath = rootPath + '/app/server/ruby/bin/daemon.rb'
@@ -230,6 +311,14 @@ export class Main {
 	sonicPiHomePath() {
 		return os.homedir()
 	}
+	// Fire-and-forget boot with its failure surfaced: an auto-boot that fails must show in
+	// the Server log via the standard restart flow, not die as an unhandled rejection.
+	startServerReported(): void {
+		void this.startServer().catch((error: Error) => {
+			this.logOutput.appendLine('Server start failed: ' + error.message)
+			void window.showErrorMessage('Sonic Pi: server start failed - ' + error.message)
+		})
+	}
 
 	async startServer() {
 		if (this.serverStarted) {
@@ -237,226 +326,241 @@ export class Main {
 		}
 		this.serverStarted = true
 
-		// Initialise the Sonic Pi server
 		this.logOutput.appendLine('Will start server')
-
 		try {
-			await this.startRubyServer()
-		} catch (error: any) {
-			this.logOutput.appendLine(`Server start aborted: ${error.message}`)
-			void vscode.window.showErrorMessage(error.message)
+			await this.connectToServer()
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error)
+			this.logOutput.appendLine(`Server start aborted: ${message}`)
+			void vscode.window.showErrorMessage(message)
+			// A failed boot is not a running server: the claim must drop or the UI keeps a
+			// mixer/status surface pointed at nothing.
+			this.serverStarted = false
 			return
 		}
 		this.logOutput.append('Done starting server!')
-		this.startKeepAlive()
+		if (this.daemonPort !== -1) {
+			this.startKeepAlive()
+		}
 		this.setupOscReceiver()
+		this.maybeFireRunning(this.probedReplyPort)
+		// Read once, then dropped: the next adoption probes on a fresh port.
+		this.probedReplyPort = undefined
+	}
+
+	// Business order: attach to a user-run Sonic Pi when allowed, otherwise boot our own daemon
+	async connectToServer(): Promise<void> {
+		const forceManaged = this.forceManagedBootOnce
+		this.forceManagedBootOnce = false
+		const mode = forceManaged ? 'managed' : this.config.connectionMode()
+		if (mode !== 'managed') {
+			const ports = this.spiderServerScanner()
+			if (!ports) {
+				if (mode === 'attach') {
+					throw new Error('No Sonic Pi server found in /proc (connectionMode: attach)')
+				}
+				// Stay synchronous: callers emit the daemon's stdout right after startServer's sync prefix.
+				this.logOutput.appendLine('No running Sonic Pi server found, falling back to managed daemon')
+				await this.startRubyServer()
+				return
+			}
+			const refusal = await this.adoptRunningServer(ports)
+			if (!refusal) return
+			if (mode === 'attach') throw new Error(refusal)
+			this.logOutput.appendLine('No live Sonic Pi server found, falling back to managed daemon')
+		}
+		await this.startRubyServer()
+	}
+
+	// The /proc scan reports a cmdline, not a live server. Only a route whose spider answers
+	// /version is adopted; anything else is a corpse. undefined = adopted, else refusal reason.
+	private async adoptRunningServer(ports: SpiderPorts): Promise<string | undefined> {
+		const route = probeRoute(ports, this.daemonRouteLog())
+		const { answered, probePort } = await this.spiderProber({
+			sendPort: ports.sendToServerPort,
+			replyPort: ports.listenFromServerPort,
+			token: ports.token,
+		})
+		this.probedReplyPort = probePort
+		if (!answered) {
+			const refusal = `The Sonic Pi server in /proc (ports ${ports.sendToServerPort}/${ports.listenFromServerPort}) is not answering /version on its reply port ${ports.listenFromServerPort}: its daemon is gone`
+			this.logOutput.appendLine(refusal + '. Not adopting it.')
+			return refusal
+		}
+		this.logOutput.appendLine(
+			`Attaching to running Sonic Pi server (ports ${ports.sendToServerPort}/${ports.listenFromServerPort})`,
+		)
+		this.applySpiderPorts(ports)
+		if (route) {
+			this.daemonPort = route.daemonPort
+			this.log(`Adopted the running Sonic Pi daemon: keep-alive goes to its port ${route.daemonPort}`)
+			return undefined
+		}
+		this.log(
+			route === undefined
+				? 'Adopted the running Sonic Pi app, but its booter log carried no daemon port for this ' +
+						'boot: no keep-alive will be sent and its kill switch may stop the audio.'
+				: 'Adopted the running Sonic Pi app, but no daemon port is known: ' +
+						'no keep-alive will be sent and its kill switch may stop the audio.',
+		)
+		return undefined
+	}
+
+	private replaceCueBenchSender(port: number) {
+		this.cueBenchSender?.close()
+		this.cueBenchSender = port > 0 ? new CueBenchSender(port) : undefined
+	}
+
+	applySpiderPorts(ports: SpiderPorts) {
+		this.guiSendToServerPort = ports.sendToServerPort
+		this.guiListenToServerPort = ports.listenFromServerPort
+		this.serverOscCuesPort = ports.oscCuesPort
+		this.guiUuid = ports.token
+		this.armSendQueue(ports.sendToServerPort)
+		this.replaceCueBenchSender(this.serverOscCuesPort)
 	}
 
 	log(str: string) {
 		this.logOutput.appendLine(str)
 	}
 
+	isReceiving(): boolean {
+		return this.receiving
+	}
+
 	cueLog(str: string) {
 		this.cuesOutput.appendLine(str)
 	}
 
-	// This is where the incoming OSC messages are processed.
-	// We are processing most of the incoming OSC messages, but not everything yet.
 	setupOscReceiver() {
-		let osc = new OSC({
-			plugin: new OSC.DatagramPlugin({ open: { port: this.guiListenToServerPort, host: '127.0.0.1' } }),
-		})
-		osc.open()
-
-		osc.on('/log/info', (message: { args: any }) => {
-			// this.logOutput.appendLine('Got /log/info' + ' -> ' + message.args[0] + ', ' + message.args[1])
-			const parse = /(Completed|Starting) run (\d+)/.exec(message.args[1])
-			if (parse) {
-				const num = +parse[2]
-				if (parse[1] === 'Completed') this.onRunEnded.fire(num)
-				else if (parse[1] === 'Starting') this.onRunStarted.fire(num)
-			}
-			this.log(message.args[1])
-		})
-
-		osc.on('/incoming/osc', (message: { args: any }) => {
-			// console.log(
-			//  	'Got /incoming/osc' +
-			//  		' -> ' +
-			//  		message.args[0] +
-			//  		', ' +
-			//  		message.args[1] +
-			//  		', ' +
-			//  		message.args[2] +
-			//  		', ' +
-			//  		message.args[3],
-			//  )
-			this.cueLog(message.args[2] + ': ' + message.args[3])
-		})
-
-		osc.on('/log/multi_message', (message: any) => {
-			// console.log('Got /log/multi_message')
-			this.processMultiMessage(message)
-		})
-
-		osc.on('/syntax_error', (message: { args: any }) => {
-			// console.log(
-			// 	'Got /syntax_error' +
-			// 		message.args[0] +
-			// 		', ' +
-			// 		message.args[1] +
-			// 		', ' +
-			// 		message.args[2] +
-			// 		', ' +
-			// 		message.args[3] +
-			// 		', ' +
-			// 		message.args[4],
-			// )
-			this.processSyntaxError(message)
-		})
-
-		osc.on('/error', (message: any) => {
-			// console.log('Got /error')
-			this.processError(message)
-		})
-
-		osc.on('/flash', (message: { args: any }) => {
-			this.onFlash.fire({ workspace: message.args[1], line: message.args[2] })
-		})
-
-		//osc.on('*', (message: {address: string}) => {
-		//    this.logOutput.appendLine("Got message of type: " + message.address);
-		//});
+		this.oscReceiver?.close()
+		this.oscReceiver = registerOscHandlers(this)
 	}
 
-	// Show information about the syntax error to the user
-	processSyntaxError(message: { args: any }) {
-		let job_id = message.args[0]
-		let desc = message.args[1]
-		let error_line = message.args[2]
-		let line = message.args[3]
-
-		void vscode.window
-			.showErrorMessage(
-				'Syntax error on Ajob ' + job_id + ': ' + desc + '\nLine ' + line + ': ' + error_line,
-				'Goto error',
-			)
-			.then((item) => {
-				if (item) {
-					let errorHighlight: vscode.DecorationOptions[] = []
-					let editor = vscode.window.activeTextEditor!
-					let range = editor.document.lineAt(line - 1).range
-					editor.selection = new vscode.Selection(range.start, range.end)
-					editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport)
-					errorHighlight.push({ range })
-					editor.setDecorations(this.errorHighlightDecorationType, errorHighlight)
-				}
-			})
-	}
-
-	// Show information about the error to the user
-	processError(message: { args: any }) {
-		let job_id = message.args[0]
-		let desc = message.args[1]
-		let backtrace = message.args[2]
-		let line = message.args[3]
-
-		this.logOutput.appendLine(
-			'Error on job ' + job_id + ': ' + desc + '\nLine ' + line + ': ' + backtrace,
-		)
-		//void vscode.window
-		//	.showErrorMessage(
-		//		'Error on job ' + job_id + ': ' + desc + '\nLine ' + line + ': ' + backtrace,
-		//		'Goto error',
-		//	)
-		//	.then((item) => {
-		//		if (item) {
-		let errorHighlight: vscode.DecorationOptions[] = []
-		let editor = vscode.window.activeTextEditor!
-		let range = editor.document.lineAt(line - 1).range
-		editor.selection = new vscode.Selection(range.start, range.end)
-		editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport)
-		errorHighlight.push({ range })
-		editor.setDecorations(this.errorHighlightDecorationType, errorHighlight)
-		//		}
-		//	})
-	}
-
-	// Process an incoming multi-message
-	processMultiMessage(message: { args: any }) {
-		let job_id = message.args[0]
-		let thread_name = message.args[1]
-		let runtime = message.args[2]
-		let count = message.args[3]
-
-		let toShow = '{run: ' + job_id + ', time: ' + runtime
-		if (thread_name) {
-			toShow += ', thread: ' + thread_name
+	private getDaemonSender() {
+		if (!this.daemonSender || this.daemonSenderPort !== this.daemonPort) {
+			this.daemonSender?.dispose()
+			this.daemonSenderPort = this.daemonPort
+			this.daemonSender = new OscSender(this.daemonPort)
 		}
-		toShow += '}'
-		this.logOutput.appendLine(toShow)
+		return this.daemonSender
+	}
 
-		toShow = ''
-		for (let i = 0; i < count; i++) {
-			//let type = message.args[4 + (2*i)];
-			let str = message.args[4 + 1 + 2 * i]
-			let lines = str.split(/\r?\n/)
-			if (!str) {
-				toShow = ' |'
-			} else if (i === count - 1) {
-				toShow = ' └─ '
-			} else {
-				toShow = ' ├─ '
-			}
-			this.logOutput.append(toShow)
+	private sendDaemonAudio(address: string, ...args: OscArg[]) {
+		this.getDaemonSender().send(new OSC.Message(address, this.guiUuid, ...args))
+	}
 
-			lines.forEach((line: string) => {
-				this.logOutput.appendLine(line)
-			})
-		}
+	requestAudioDevices() {
+		this.sendDaemonAudio('/daemon/audio/request-devices')
+	}
+
+	switchAudioDevice(key: string) {
+		this.sendDaemonAudio('/daemon/audio/switch-device', key)
+	}
+
+	switchAudioDriver(driver: string) {
+		this.sendDaemonAudio('/daemon/audio/switch-driver', driver)
+	}
+
+	reopenAudioDevice() {
+		this.sendDaemonAudio('/daemon/audio/reopen-device')
 	}
 
 	startKeepAlive() {
+		this.clearKeepAlive()
+		this.keepAliveFailures = 0
 		const daemonSender = new OscSender(this.daemonPort)
-		console.log('Sending Keepalive to', this.daemonPort)
-		setInterval(() => {
-			let message = new OSC.Message('/daemon/keep-alive', parseInt(this.guiUuid))
-			daemonSender.send(message)
-		}, 1000)
+		this.keepAliveSender = daemonSender
+		daemonSender.onError(() => {
+			this.keepAliveFailures++
+			if (this.keepAliveFailures >= Main.KEEPALIVE_FAILURE_LIMIT) {
+				this.daemonDied()
+			}
+		})
+		this.log(`Keep-alive started: pinging daemon port ${this.daemonPort} with /daemon/keep-alive`)
+		this.keepAliveTimer = setInterval(
+			() => daemonSender.send(new OSC.Message('/daemon/keep-alive', this.guiUuid)),
+			1000,
+		)
 	}
 
-	// This is the main part of launching Sonic Pi's backend
-	async startRubyServer(): Promise<void> {
-		let args: String[] = [this.daemonLauncherPath] // No need for launch args on the new daemon script
+	// Daemon gone (kill switch/crash/sleep): drop the alive claim; the next play cold-boots.
+	// No auto-reboot: a repeatedly dying daemon must not become a boot loop.
+	private daemonDied() {
+		if (!this.serverStarted && !this.keepAliveTimer) {
+			return
+		}
+		this.clearKeepAlive()
+		this.serverStarted = false
+		this.liveJobs.clear()
+		this.pendingRunCells = []
+		this.resetSendQueue()
+		this.log('Lost contact with the Sonic Pi daemon - the next play boots a fresh server.')
+		// The item's server state is the only thing telling a user the mixer is live: a dead
+		// daemon left claiming 'running' keeps a volume control that writes to a corpse.
+		if (this.consumeShutdownReport()) this.onServerState.fire('stopped')
+	}
 
+	// The session's own reply port is bound: a warm-up /version must not take it back.
+	private maybeFireRunning(replyPort: number | undefined) {
+		const claimedBySession = replyPort !== undefined && replyPort === this.guiListenToServerPort
+		if (claimedBySession || this.receiving) {
+			this.onServerState.fire('running')
+			return
+		}
+		this.log(
+			`The Sonic Pi server is up, but reply port ${this.guiListenToServerPort} is held by another ` +
+				'program: no run logs in this window until it frees the port.',
+		)
+	}
+
+	private clearKeepAlive(): boolean {
+		const wasRunning = this.keepAliveTimer !== undefined
+		if (this.keepAliveTimer) {
+			clearInterval(this.keepAliveTimer)
+			this.keepAliveTimer = undefined
+		}
+		this.keepAliveSender?.dispose()
+		this.keepAliveSender = undefined
+		return wasRunning
+	}
+
+	async startRubyServer(): Promise<void> {
+		const args: string[] = [this.daemonLauncherPath] // No need for launch args on the new daemon script
+		// Settled once the boot promise resolves/rejects: a later daemon exit is life-cycle.
+		const settled = { value: false }
 		return new Promise<void>((resolve, reject) => {
-			let ruby_server = child_process.spawn(this.rubyPath, args)
-		this.daemonProcess = ruby_server
-			ruby_server.stdout.on('data', (data: any) => {
-				// console.log(`stdout: ${data}`)
+			// detached + unref: the daemon outlives reloads; a re-activating host adopts it.
+			const ruby_server = child_process.spawn(this.rubyPath, args, {
+				detached: true,
+				stdio: ['ignore', 'pipe', 'pipe'],
+			})
+			ruby_server.unref?.()
+			this.daemonProcess = ruby_server
+			wireBootFailure(ruby_server, (line) => this.logOutput.appendLine(line), reject, settled)
+			ruby_server.stdout.on('data', (data: Buffer) => {
 				this.logOutput.appendLine(`Daemon Out: ${data}`)
 				const ports = parseDaemonStdout(data.toString())
 				if (!ports) {
 					this.logOutput.appendLine('Daemon did not report a numeric token, aborting server start')
+					settled.value = true
 					reject(new Error('Unrecognized daemon stdout line: ' + data))
 					return
 				}
 
 				this.daemonPort = ports.daemonPort
 				this.guiListenToServerPort = ports.guiListenToServerPort
-				this.serverSendToGuiPort = ports.serverSendToGuiPort
+				const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
+				this.serverOscCuesPort = cuesPort
 				this.guiUuid = ports.token
-				this.portsInitalizedResolver(new OscSender(this.serverSendToGuiPort))
+				this.armSendQueue(ports.serverSendToGuiPort)
+				this.replaceCueBenchSender(cuesPort)
 
+				settled.value = true
 				resolve() // Assume stuff is ok instantly....
-
-				//if (data.toString().match(/.*Sonic Pi Server successfully booted.*/)) { // TODO: Fix mixer setting stuff
-				//	this.updateMixerSettings()
-				//}
 			})
 
-			ruby_server.stderr.on('data', (data: any) => {
-				// console.log(`stdserr: ${data}`)
+			ruby_server.stderr.on('data', (data: Buffer) => {
 				this.onDaemonStderr(data.toString())
 			})
 		})
@@ -484,21 +588,85 @@ export class Main {
 
 	// Kill the current daemon and boot a fresh one, bringing back a dead audio server.
 	async restartServer(): Promise<void> {
-		this.logOutput.appendLine('Restarting Sonic Pi server...')
-		if (this.onServerRestart) {
-			this.onServerRestart()
+		if (this.restartInProgress) {
+			return
 		}
+		this.logOutput.appendLine('Restarting Sonic Pi server...')
+		this.restartInProgress = true
+		try {
+			this.onServerRestart.fire()
+			if (this.daemonProcess) {
+				await this.shutdownManagedDaemon()
+			}
+			this.serverStarted = false
+			// The dying spider would otherwise be adopted: force the fresh managed boot.
+			this.forceManagedBootOnce = true
+			this.reportDaemonRetired()
+			await this.startServer()
+		} finally {
+			this.restartInProgress = false
+		}
+	}
+
+	// Shut the whole backend down: stop playing runs, then retire the daemon like restartServer
+	// does, but without booting a fresh one.
+	async stopServer(): Promise<void> {
+		this.clearKeepAlive()
+		this.stopAllJobs()
 		if (this.daemonProcess) {
-			this.daemonProcess.kill()
-			this.daemonProcess = null
+			await this.shutdownManagedDaemon()
 		}
 		this.serverStarted = false
-		await this.startServer()
+		this.reportDaemonRetired()
+		this.logOutput.appendLine('Sonic Pi server stopped (last Sonic Pi editor closed)')
+	}
+
+	// Re-arm the queue, clear generation flags; the transition is reported once.
+	private reportDaemonRetired(): void {
+		this.clearKeepAlive()
+		this.resetSendQueue()
+		this.daemonSender?.dispose()
+		this.daemonSender = undefined
+		this.daemonSenderPort = -1
+		this.midiAutoStartSent = false
+		this.gamepadAutoStartSent = false
+		this.runtimeReady = false
+		this.replaceCueBenchSender(0)
+		if (this.consumeShutdownReport()) this.onServerState.fire('stopped')
+	}
+
+	// /exit(token) -> __exit (scheduler-clean teardown); SIGTERM is the fallback.
+	private async shutdownManagedDaemon(): Promise<void> {
+		const daemon = this.daemonProcess
+		if (!daemon) return
+		this.shutdownReported = false
+		// /exit rides the OLD queue; the re-arm BEFORE the wait sends mid-wait runs to the
+		// next generation instead of the dying sender.
+		senders.exitGracefully(this.senderContext())
+		this.reportDaemonRetired()
+		this.daemonProcess = undefined
+		const deadline = new Promise<void>((resolve) =>
+			setTimeout(resolve, Main.GRACEFUL_EXIT_DEADLINE_MS).unref(),
+		)
+		const left = new Promise<void>((resolve) => daemon.once('exit', () => resolve()))
+		await Promise.race([left, deadline])
+		if (daemon.exitCode !== null || daemon.signalCode !== null) return
+		this.logOutput.appendLine(
+			`The Sonic Pi daemon did not exit within ${Main.GRACEFUL_EXIT_DEADLINE_MS}ms - killing it`,
+		)
+		daemon.kill()
+	}
+
+	// True when no one has reported this shutdown yet; a state push can only be claimed once.
+	consumeShutdownReport(): boolean {
+		if (this.shutdownReported) return false
+		this.shutdownReported = true
+		return true
 	}
 
 	updateMixerSettings() {
-		let invert_stereo = this.config.invertStereo()
-		let force_mono = this.config.forceMono()
+		const invert_stereo = this.config.invertStereo()
+		const force_mono = this.config.forceMono()
 		if (invert_stereo) {
 			this.mixerInvertStereo()
 		} else {
@@ -512,31 +680,155 @@ export class Main {
 		}
 	}
 
-	sendOsc(message: any) {
+	sendOsc(message: OSC.Message) {
 		void this.portsInitalized.then((sender) => {
 			sender.send(message)
 		})
 	}
 
+	private armSendQueue(port: number) {
+		this.sendQueueSender?.dispose()
+		this.sendQueueSender = new OscSender(port)
+		this.portsInitalizedResolver(this.sendQueueSender)
+	}
+
+	private resetSendQueue() {
+		const previous = this.sendQueueSender
+		this.sendQueueSender = undefined
+		this.portsInitalized = new Promise((r) => (this.portsInitalizedResolver = r))
+		if (previous) queueMicrotask(() => previous.dispose())
+	}
+
+	// Another window won the reply-port bind: ask its daemon to exit cleanly and boot a fresh
+	// generation owned by this window (port+token live in the booter log when not managed here).
+	async takeOverConnection(): Promise<boolean> {
+		const route = this.daemonExitRoute()
+		if (!route) {
+			return false
+		}
+		const sender = new OscSender(route.daemonPort)
+		sender.send(new OSC.Message('/daemon/exit', route.token))
+		this.logOutput.appendLine(
+			'Taking over the Sonic Pi server: asked the daemon in another window to exit (token-matched /daemon/exit).',
+		)
+		// Reset the ownership state first (flag down, send queue re-armed), then boot a fresh
+		// generation owned by this window.
+		this.serverStarted = false
+		this.resetSendQueue()
+		this.daemonPort = -1
+		this.stopKeepAlive()
+		await this.startServer()
+		return true
+	}
+
+	private stopKeepAlive() {
+		if (this.clearKeepAlive()) {
+			this.log('Keep-alive stopped: this window no longer owns the daemon it was pinging')
+		}
+	}
+
+	// Managed mode already knows its daemon port; otherwise the booter log carries it
+	// (Selected ports => "daemon" => n, then Token: t - the same token spider validates).
+	private daemonExitRoute(): DaemonExitRoute | undefined {
+		if (this.daemonPort !== -1 && this.guiUuid !== -1) {
+			return { daemonPort: this.daemonPort, token: this.guiUuid }
+		}
+		return takeOverRoute(this.daemonRouteLog())
+	}
+
+	// The daemon booter's shared log under the user's home (paths.rb's log dir).
+	private daemonLogPath(): string {
+		return path.join(os.homedir(), '.sonic-pi', 'log', 'daemon.log')
+	}
+
 	// The daemon numbers a fragment run's flashes and errors from the first line it was given, so the
 	// code is padded with a comment line per editor line above it: the run then reports file lines.
-	runCode(code: string, offset: number = 0) {
-		// The offset is the editor line the code starts on, and 0 when the whole buffer goes out.
-		// The safe-mode prefix is compensated by the runtime's firstline, so the padding lands
-		// one-to-one on the editor lines.
+	runCode(
+		code: string,
+		offset: number = 0,
+		cells: string[] = [],
+		opts: { replaceSession?: boolean; silent?: boolean } = {},
+	) {
+		const replaceSession = opts.replaceSession !== false
+		// Whole-file run: one /run-code per playable block (per-loop mute needs per-loop jobs).
+		if (offset === 0 && cells.length === 0) {
+			const blocks = wholeFileBlocks(code)
+			if (blocks.length === 0) return // nothing playable went out
+			this.pendingRunCells = blocks.map((block) => block.cellKey)
+			if (replaceSession && this.config.runReplacesSession()) this.stopAllJobs()
+			for (const block of blocks) {
+				this.runCode(block.paddedCode, 0, [block.cellKey], {
+					replaceSession: false,
+					silent: opts.silent,
+				})
+			}
+			return
+		}
+		// The offset is the editor line the code starts on (0 = whole buffer); the safe-mode prefix is compensated by the runtime's firstline.
 		if (offset > 0) {
 			code = '#\n'.repeat(offset) + code
 		}
 		if (this.config.logClearOnRun()) {
 			this.logOutput.clear()
 		}
+		// A play replaces the session's sound (the app's Run button); false keeps stacking.
+		if (replaceSession && this.config.runReplacesSession()) {
+			this.stopAllJobs()
+		}
 		if (this.config.safeMode()) {
 			code = 'use_arg_checks true #__nosave__ set by Qt GUI user preferences.\n' + code
 		}
 		code = utf8.encode(code)
+		this.startDeviceCuesFor(code)
 		this.clearErrorHighlight()
-		let message = new OSC.Message('/run-code', parseInt(this.guiUuid), code)
+		// The workspace argument rides the run through the daemon and comes back on /run/started (how a job id maps to its cells). A 4th arg of 1 = silent, only honored with a workspace present.
+		const message =
+			cells.length > 0
+				? new OSC.Message(
+						'/run-code',
+						this.guiUuid,
+						code,
+						cells.join('|'),
+						...(opts.silent ? [1] : []),
+					)
+				: new OSC.Message('/run-code', this.guiUuid, code)
 		this.sendOsc(message)
+	}
+
+	// Beautify via the daemon (GUI Align parity): /buffer-beautify (token, buffer id, code,
+	// cursor line, cursor index, first_line) as spider-server.rb:447 expects; /buffer/replace
+	// replies with the aligned text. Rejects when no reply arrives.
+	beautify(
+		bufferId: string,
+		code: string,
+		line: number,
+		index: number,
+	): Promise<{ content: string; line: number; index: number }> {
+		return new Promise((resolve, reject) => {
+			this.pendingBeautify = { bufferId, resolve }
+			const timeout = setTimeout(() => {
+				if (this.pendingBeautify && this.pendingBeautify.bufferId === bufferId) {
+					this.pendingBeautify = undefined
+					reject(new Error('Sonic Pi daemon did not reply to /buffer-beautify'))
+				}
+			}, 5000)
+			this.pendingBeautify.resolve = (reply) => {
+				clearTimeout(timeout)
+				resolve(reply)
+			}
+			this.sendOsc(new OSC.Message('/save-buffer', this.guiUuid, bufferId, utf8.encode(code)))
+			this.sendOsc(
+				new OSC.Message(
+					'/buffer-beautify',
+					this.guiUuid,
+					bufferId,
+					utf8.encode(code),
+					line,
+					index,
+					0,
+				),
+			)
+		})
 	}
 
 	flashCode(editor: TextEditor, isWhole: boolean) {
@@ -552,8 +844,8 @@ export class Main {
 	}
 
 	private getWholeRange(editor: TextEditor): Range {
-		let startPos = editor.document.positionAt(0)
-		let endPos = editor.document.positionAt(editor.document.getText().length - 1)
+		const startPos = editor.document.positionAt(0)
+		const endPos = editor.document.positionAt(editor.document.getText().length - 1)
 		return new Range(startPos, endPos)
 	}
 
@@ -561,50 +853,128 @@ export class Main {
 		return new Range(editor.selection.anchor, editor.selection.active)
 	}
 
+	// set_link_bpm! = Link tempo only: silent (needs the workspace arg), non-replacing,
+	// 'link-bpm-set' workspace suppresses the log flash.
+	// Upstream: set_link_bpm! sets the Link clock tempo (/clock/tempo/set) but only affects
+	// threads in Link BPM mode (core.rb:3993-4010). A live_loop holding numeric use_bpm re-asserts
+	// its own bpm every cycle (runtime.rb:310-317, 1594-1595); set_link_bpm! never rewrites mode
+	// to :link (core.rb:4005-4010). So the set succeeds, the engine tempo changes, the label updates,
+	// but playing numeric use_bpm code keeps its old tempo by upstream design.
+	setLinkBpm(bpm: number) {
+		const MIN_BPM = 20
+		const MAX_BPM = 999
+		if (!Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) {
+			void vscode.window.showWarningMessage(
+				`Sonic Pi: Link BPM ${bpm} is outside the daemon's accepted range ${MIN_BPM}-${MAX_BPM}. Nothing was sent.`,
+			)
+			this.log('Rejected set_link_bpm out of range: ' + bpm)
+			return
+		}
+		this.runCode(`set_link_bpm! ${bpm}`, 0, ['link-bpm-set'], { replaceSession: false, silent: true })
+		this.log(
+			`set_link_bpm! ${bpm} sent — Link tempo set; playing numeric use_bpm code follows its own bpm, only use_bpm :link follows Link`,
+		)
+	}
+
+	// set_global_timewarp! rescales every running sleep (spider-server.rb:806-814). Like the Link
+	// tempo it must NOT replace the session, so it rides the silent no-replace run.
+	setGlobalTimewarp(seconds: number) {
+		const MIN = 0
+		const MAX = 5
+		if (!Number.isFinite(seconds) || seconds < MIN || seconds > MAX) {
+			void vscode.window.showWarningMessage(
+				`Sonic Pi: timewarp ${seconds} is outside the daemon's accepted range ${MIN}-${MAX}. Nothing was sent.`,
+			)
+			this.log('Rejected set_global_timewarp out of range: ' + seconds)
+			return
+		}
+		this.runCode(`set_global_timewarp! ${seconds}`, 0, ['timewarp-set'], {
+			replaceSession: false,
+			silent: true,
+		})
+	}
+
 	stopAllJobs() {
-		let message = new OSC.Message('/stop-all-jobs', this.guiUuid)
-		this.sendOsc(message)
+		this.sendOsc(new OSC.Message('/stop-all-jobs', this.guiUuid))
 	}
 
-	startRecording() {
-		let message = new OSC.Message('/start-recording', this.guiUuid)
-		this.sendOsc(message)
+	startRecording = () => senders.startRecording(this.senderContext())
+	stopRecording = () => senders.stopRecording(this.senderContext())
+	saveRecording = (path: string) => senders.saveRecording(this.senderContext(), path)
+	deleteRecording = () => senders.deleteRecording(this.senderContext())
+	mixerInvertStereo = () => senders.mixerInvertStereo(this.senderContext())
+	mixerStandardStereo = () => senders.mixerStandardStereo(this.senderContext())
+	mixerMonoMode = () => senders.mixerMonoMode(this.senderContext())
+	mixerStereoMode = () => senders.mixerStereoMode(this.senderContext())
+	setDrive = (amp: number) => senders.setDrive(this.senderContext(), amp)
+	setLpf = (freq: number | 'off') => senders.setLpf(this.senderContext(), freq)
+	setHpf = (freq: number | 'off') => senders.setHpf(this.senderContext(), freq)
+	setMasterVolume = (volumePercent: number) => senders.setMasterVolume(this.senderContext(), volumePercent)
+	midiPortEnable = (direction: 'in' | 'out', port: string, on: boolean) =>
+		senders.midiPortEnable(this.senderContext(), direction, port, on)
+	// Re-enumeration: the daemon refreshes its device list and pushes the new one.
+	midiReset = () => senders.midiReset(this.senderContext())
+	gamepadEnable = (pad: number, on: boolean) => senders.gamepadEnable(this.senderContext(), pad, on)
+	gamepadStart = () => senders.gamepadStart(this.senderContext())
+	gamepadStop = () => senders.gamepadStop(this.senderContext())
+
+	requestVersion() {
+		this.sendOsc(new OSC.Message('/version', this.guiUuid))
 	}
 
-	stopRecording() {
-		let message = new OSC.Message('/stop-recording', this.guiUuid)
-		this.sendOsc(message)
+	// midi_*/gamepad_* are silent until the daemon gets its start message. Both device families
+	// follow the same rule here: at most once per server session.
+	private startDeviceCuesFor(code: string) {
+		if (!this.config.autoMidiStart()) return
+		if (shouldAutoStartMidi(code, this.midiAutoStartSent)) {
+			this.sendOsc(new OSC.Message('/midi-start', this.guiUuid))
+			this.midiAutoStartSent = true
+		}
+		if (shouldAutoStartGamepad(code, this.gamepadAutoStartSent)) {
+			this.gamepadStart()
+			this.gamepadAutoStartSent = true
+		}
 	}
 
-	saveRecording(path: string) {
-		let message = new OSC.Message('/save-recording', this.guiUuid, path)
-		this.sendOsc(message)
+	// Per-run stop: kill the job(s) the cell belongs to; a job the daemon ended is already gone.
+	stopJob(jobId: number) {
+		if (this.liveJobs.has(jobId)) this.sendOsc(new OSC.Message('/stop-job', this.guiUuid, jobId))
 	}
 
-	deleteRecording() {
-		let message = new OSC.Message('/delete-recording', this.guiUuid)
-		this.sendOsc(message)
+	// Per-run stop: kill only the job(s) a cell belongs to. A lens names the cell it means, so a cell
+	// whose run is unknown or already finished stops nothing: a mute that fell through to the
+	// whole-session stop silenced every other cell (user report). The session-wide stop belongs to
+	// the file-level Stop alone. Returns whether anything was stopped, so the caller can say so.
+	stopCell(cells: string[]): boolean {
+		const wanted = new Set(cells)
+		const matching = [...this.liveJobs.entries()].filter(([, joined]) =>
+			cellsOfRun(joined).some((key) => wanted.has(key)),
+		)
+		for (const [jobId] of matching) {
+			this.sendOsc(new OSC.Message('/stop-job', this.guiUuid, jobId))
+		}
+		return matching.length > 0
 	}
 
-	mixerInvertStereo() {
-		let message = new OSC.Message('/mixer-invert-stereo', this.guiUuid)
-		this.sendOsc(message)
+	// The cell keys a live job plays: the lens maps them to the block rows that can stop it.
+	cellKeysOf(jobId: number): string[] {
+		return cellsOfRun(this.liveJobs.get(jobId))
 	}
 
-	mixerStandardStereo() {
-		let message = new OSC.Message('/mixer-standard-stereo', this.guiUuid)
-		this.sendOsc(message)
+	async sendTestCue(address: string, args: string[]): Promise<void> {
+		if (!this.cueBenchSender) {
+			throw new Error('Cue bench sender not initialized (no cue port)')
+		}
+		await this.cueBenchSender.sendTestCue(address, args)
 	}
 
-	mixerMonoMode() {
-		let message = new OSC.Message('/mixer-mono-mode', this.guiUuid)
-		this.sendOsc(message)
-	}
+	cuePortStart = () => senders.cuePortStart(this.senderContext())
 
-	mixerStereoMode() {
-		let message = new OSC.Message('/mixer-stereo-mode', this.guiUuid)
-		this.sendOsc(message)
-	}
+	cuePortStop = () => senders.cuePortStop(this.senderContext())
+
+	cuePortExternal = () => senders.cuePortExternal(this.senderContext())
+
+	cuePortInternal = () => senders.cuePortInternal(this.senderContext())
 
 	// Remove the error highlight
 	clearErrorHighlight() {

@@ -18,9 +18,15 @@
 		"url": "https://github.com/bmcszk/vscode-sonic-pi"
 	},
 	"scripts": {
-		"build":"tsc",
-		"test":"npm run build && node test/unit/token-parse.test.js && node test/unit/daemon-start-guard.test.js && node test/unit/audio-recovery.test.js && node test/unit/codelenses.test.js && node test/unit/playing-lines.test.js && node test/unit/activation.test.js",
-		"test:e2e":"npm run build && node test/e2e/protocol.js"
+		"build": "tsc",
+		"lint": "eslint src",
+		"format:check": "prettier --check src",
+		"format": "prettier --write src",
+		"prepare": "git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
+		"test": "npm run lint && npm run format:check && npm run test:unit && node test/vsix-smoke.test.js",
+		"test:unit": "npm run build && node test/run-unit.js",
+		"test:integration": "npm run build && vscode-test",
+		"test:e2e": "npm run build && node test/e2e/protocol.js"
 	},
 	"icon": "img/icon.png",
 	"engines": {
@@ -35,11 +41,36 @@
 		"onCommand:vscode-sonic-pi.openTutorial",
 		"onCommand:vscode-sonic-pi.startserver",
 		"onCommand:vscode-sonic-pi.run",
+		"onCommand:vscode-sonic-pi.beautify",
+		"onCommand:vscode-sonic-pi.togglerecording",
+		"onCommand:vscode-sonic-pi.docs",
+		"onCommand:vscode-sonic-pi.stopNotebook",
+		"onCommand:vscode-sonic-pi.stop",
+		"onCommand:vscode-sonic-pi.stopCell",
+		"onCommand:vscode-sonic-pi.restartserver",
 		"onCommand:vscode-sonic-pi.checkInstall",
 		"onCommand:vscode-sonic-pi.runCell",
 		"onCommand:vscode-sonic-pi.runselected",
 		"onCommand:vscode-sonic-pi.newNotebook",
-		"onNotebook:sonic-pi-book"
+		"onCommand:vscode-sonic-pi.cues._clear",
+		"onCommand:vscode-sonic-pi.cues._pause",
+		"onCommand:vscode-sonic-pi.cues._filter",
+		"onCommand:vscode-sonic-pi.cues._portStop",
+		"onCommand:vscode-sonic-pi.cues._portStart",
+		"onCommand:vscode-sonic-pi.cues._portExternal",
+		"onCommand:vscode-sonic-pi.cues._portInternal",
+		"onCommand:vscode-sonic-pi.cueInsertSync",
+		"onCommand:vscode-sonic-pi.cueSendTest",
+		"onCommand:vscode-sonic-pi.mixer",
+		"onCommand:vscode-sonic-pi.audioDevices",
+		"onCommand:vscode-sonic-pi.reopenAudioDevice",
+		"onCommand:vscode-sonic-pi.muteLoop",
+		"onCommand:vscode-sonic-pi.unmuteLoop",
+		"onNotebook:sonic-pi-book",
+		"onCommand:vscode-sonic-pi.midiDevices",
+		"onCommand:vscode-sonic-pi.gamepads",
+		"onCommand:vscode-sonic-pi.setGlobalTimewarp",
+		"onCommand:vscode-sonic-pi.openInitFile"
 	],
 	"main": "./out/extension.js",
 	"contributes": {
@@ -49,6 +80,48 @@
 					"command": "vscode-sonic-pi.run",
 					"group": "navigation",
 					"when": "editorLangId=='sonic-pi' && notebookType!='sonic-pi-book'"
+				}
+			],
+			"view/title": [
+				{
+					"command": "vscode-sonic-pi.cues._filter",
+					"when": "view == sonic-pi.cues",
+					"group": "navigation@1"
+				},
+				{
+					"command": "vscode-sonic-pi.cues._pause",
+					"when": "view == sonic-pi.cues",
+					"group": "navigation@2"
+				},
+				{
+					"command": "vscode-sonic-pi.cueSendTest",
+					"when": "view == sonic-pi.cues",
+					"group": "navigation@3"
+				},
+				{
+					"command": "vscode-sonic-pi.cues._clear",
+					"when": "view == sonic-pi.cues",
+					"group": "navigation@4"
+				},
+				{
+					"command": "vscode-sonic-pi.cues._portStop",
+					"when": "view == sonic-pi.cues",
+					"group": "cuePort@1"
+				},
+				{
+					"command": "vscode-sonic-pi.cues._portStart",
+					"when": "view == sonic-pi.cues",
+					"group": "cuePort@2"
+				},
+				{
+					"command": "vscode-sonic-pi.cues._portExternal",
+					"when": "view == sonic-pi.cues",
+					"group": "cuePort@3"
+				},
+				{
+					"command": "vscode-sonic-pi.cues._portInternal",
+					"when": "view == sonic-pi.cues",
+					"group": "cuePort@4"
 				}
 			],
 			"file/newFile": [
@@ -121,6 +194,12 @@
 				"configuration": "./language-configuration.json"
 			}
 		],
+		"snippets": [
+			{
+				"language": "sonic-pi",
+				"path": "./snippets/sonic-pi.json"
+			}
+		],
 		"commands": [
 			{
 				"command": "vscode-sonic-pi.startserver",
@@ -175,13 +254,118 @@
 				"category": "Sonic Pi"
 			},
 			{
+				"command": "vscode-sonic-pi.stopCell",
+				"title": "Stop Cell",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.muteLoop",
+				"title": "Mute Loop",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.unmuteLoop",
+				"title": "Unmute Loop",
+				"category": "Sonic Pi"
+			},
+			{
 				"command": "vscode-sonic-pi.stopNotebook",
 				"title": "Stop Notebook",
 				"category": "Sonic Pi"
 			},
 			{
+				"command": "vscode-sonic-pi.docs",
+				"title": "Docs",
+				"category": "Sonic Pi"
+			},
+			{
 				"command": "vscode-sonic-pi.togglerecording",
 				"title": "Toggle recording",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.beautify",
+				"title": "Beautify",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._filter",
+				"title": "Filter",
+				"icon": "$(filter)"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._pause",
+				"title": "Pause",
+				"icon": "$(debug-pause)"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._clear",
+				"title": "Clear",
+				"icon": "$(clear-all)"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._portStop",
+				"title": "Cue Port: Stop",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._portStart",
+				"title": "Cue Port: Start",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._portExternal",
+				"title": "Cue Port: External",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.cues._portInternal",
+				"title": "Cue Port: Internal",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.cueInsertSync",
+				"title": "Cue: Insert Sync",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.cueSendTest",
+				"title": "Send Test Cue",
+				"icon": "$(send)"
+			},
+			{
+				"command": "vscode-sonic-pi.mixer",
+				"title": "Mixer",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.audioDevices",
+				"title": "Audio Devices",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.reopenAudioDevice",
+				"title": "Reset Audio Device",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.midiDevices",
+				"title": "MIDI Devices",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.gamepads",
+				"title": "Gamepads",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.setGlobalTimewarp",
+				"title": "Set Global Timewarp",
+				"category": "Sonic Pi"
+			},
+			{
+				"command": "vscode-sonic-pi.openInitFile",
+				"title": "Open init.rb",
 				"category": "Sonic Pi"
 			}
 		],
@@ -225,6 +409,11 @@
 				"command": "vscode-sonic-pi.togglerecording",
 				"key": "shift+alt+r",
 				"when": "editorLangId=='sonic-pi'"
+			},
+			{
+				"command": "vscode-sonic-pi.beautify",
+				"key": "shift+alt+b",
+				"when": "editorLangId=='sonic-pi'"
 			}
 		],
 		"configuration": {
@@ -233,6 +422,31 @@
 				"vscode-sonic-pi.sonicPiRootDirectory": {
 					"type": "string",
 					"description": "Set Sonic Pi installation directory.\nOnly use this if the default does not work for you."
+				},
+				"vscode-sonic-pi.connectionMode": {
+					"type": "string",
+					"enum": [
+						"auto",
+						"managed",
+						"attach"
+					],
+					"enumDescriptions": [
+						"Attach to a running Sonic Pi app if one is found, otherwise boot our own server",
+						"Always boot our own server daemon (previous behavior)",
+						"Only attach to a running Sonic Pi app; never boot a server"
+					],
+					"default": "auto",
+					"description": "How to get a Sonic Pi server: attach to the app you run yourself, or manage a daemon."
+				},
+				"vscode-sonic-pi.rubyLsp.enabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Enable the ruby-lsp language server for Sonic Pi buffers (diagnostics squiggles, hover, go to definition). Takes effect on window reload."
+				},
+				"vscode-sonic-pi.rubyLspPath": {
+					"type": "string",
+					"default": "",
+					"description": "Full path to the ruby-lsp executable. Leave empty to look it up on PATH. Requires the bundler gem. Takes effect on window reload."
 				},
 				"vscode-sonic-pi.launchSonicPiServerAutomatically": {
 					"type": "string",
@@ -278,6 +492,31 @@
 					"default": true,
 					"description": "Synth argument checking functions.\nIf disabled, certain synth opt values may\ncreate unexpectedly loud or uncomfortable sounds."
 				},
+				"vscode-sonic-pi.runReplacesSession": {
+					"type": "boolean",
+					"default": true,
+					"description": "A play stops the previous jobs first (per-cell replace, matching the Sonic Pi app's Run button). Turn off to layer runs on top of each other."
+				},
+				"vscode-sonic-pi.notebookRunsWholeSong": {
+					"type": "boolean",
+					"default": false,
+					"description": "Replay every executed cell of the notebook on each play (the notebook as one instrument). Default off: the played cell runs alone."
+				},
+				"vscode-sonic-pi.runOnSave": {
+					"type": "boolean",
+					"default": false,
+					"description": "Run the whole file every time you save a Sonic Pi document (the Run lens semantics: the file runs as one script, not the piece you edited). Off by default: a save never plays by itself. Notebook cell saves are not affected."
+				},
+				"vscode-sonic-pi.stopServerOnLastEditorClose": {
+					"type": "boolean",
+					"default": false,
+					"description": "Stop the Sonic Pi server when the last Sonic Pi editor is closed. Off by default: a running server survives your editing session."
+				},
+				"vscode-sonic-pi.oscCuesPort": {
+					"type": "number",
+					"default": 0,
+					"description": "Override the OSC cues port. 0 discovers the port from the daemon stdout."
+				},
 				"vscode-sonic-pi.logAutoscroll": {
 					"type": "boolean",
 					"default": true,
@@ -303,6 +542,11 @@
 					"default": true,
 					"description": "Highlight the line that is currently playing, like the Sonic Pi app"
 				},
+				"vscode-sonic-pi.autoMidiStart": {
+					"type": "boolean",
+					"default": true,
+					"description": "Send /midi-start once per session before running code that uses midi_* functions, so MIDI is not silent"
+				},
 				"vscode-sonic-pi.showEditorControls": {
 					"type": "boolean",
 					"default": true,
@@ -316,18 +560,38 @@
 				"scopeName": "source.sonic-pi",
 				"path": "./syntaxes/sonic-pi.tmLanguage.json"
 			}
-		]
+		],
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "sonic-pi",
+					"title": "Sonic Pi",
+					"icon": "img/sonic-pi.png"
+				}
+			]
+		},
+		"views": {
+			"sonic-pi": [
+				{
+					"id": "sonic-pi.cues",
+					"name": "Cues"
+				}
+			]
+		}
 	},
 	"devDependencies": {
+		"@eslint/js": "^10.0.1",
 		"@types/node": "^22",
+		"@types/utf8": "^3.0.3",
 		"@types/vscode": "^1.144.0",
-		"@typescript-eslint/eslint-plugin": "^4.19.0",
-		"@typescript-eslint/parser": "^4.19.0",
-		"eslint": "^7.23.0",
-		"eslint-config-prettier": "^8.1.0",
-		"eslint-plugin-prettier": "^3.3.1",
-		"prettier": "^2.2.1",
-		"typescript": "~6.0.3"
+		"@vscode/test-cli": "^0.0.15",
+		"@vscode/test-electron": "^2.5.2",
+		"eslint": "^10.14.0",
+		"eslint-config-prettier": "^10.1.8",
+		"globals": "^6.4.1",
+		"prettier": "^3.9.10",
+		"typescript": "~6.0.3",
+		"typescript-eslint": "^8.72.1"
 	},
 	"overrides": {
 		"minimatch": "^11.0.4"

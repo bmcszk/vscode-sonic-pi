@@ -33,8 +33,20 @@ export class Config {
 	public flashTextColor(): string {
 		return this.getConfiguration(this.section).flashTextColor
 	}
+	public notebookRunsWholeSong(): boolean {
+		return this.getConfiguration(this.section).notebookRunsWholeSong === true
+	}
+	public runReplacesSession(): boolean {
+		return this.getConfiguration(this.section).runReplacesSession !== false
+	}
 	public showPlayingLineHighlight(): boolean {
 		return this.getConfiguration(this.section).showPlayingLineHighlight === true
+	}
+	public autoMidiStart(): boolean {
+		return this.getConfiguration(this.section).autoMidiStart === true
+	}
+	public runOnSave(): boolean {
+		return this.getConfiguration(this.section).runOnSave === true
 	}
 	public launchSonicPiServerAutomatically(): string {
 		return this.getConfiguration(this.section).launchSonicPiServerAutomatically
@@ -60,6 +72,12 @@ export class Config {
 	public safeMode(): boolean {
 		return this.getConfiguration(this.section).safeMode
 	}
+	public connectionMode(): string {
+		return this.getConfiguration(this.section).connectionMode || 'auto'
+	}
+	public stopServerOnLastEditorClose(): boolean {
+		return this.getConfiguration(this.section).stopServerOnLastEditorClose === true
+	}
 	public updateRunFileWhenRunSelectedIsEmpty(value: string) {
 		void this.getConfiguration(this.section).update('runFileWhenRunSelectedIsEmpty', value, true)
 	}
@@ -67,5 +85,10 @@ export class Config {
 	// ruby interpreter's config
 	public commandPath(): string {
 		return this.getConfiguration(this.rubySection).commandPath
+	}
+
+	public oscCuesPortOverride(): number {
+		const value = this.getConfiguration(this.section).oscCuesPort
+		return typeof value === 'number' && Number.isInteger(value) ? value : 0
 	}
 }
