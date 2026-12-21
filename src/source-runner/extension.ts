@@ -38,7 +38,7 @@ import { FlashDocks } from '../flash-docks'
 import { cellKeyFor, cellBlocksOf } from '../codelenses'
 import { PlayingLineHighlighter } from '../playing-lines'
 import { SonicPiStatusBar } from '../statusbar'
-import { LspDiagnosticsController } from '../lsp/diagnostics'
+import { LspDiagnosticsController, NullLspClient } from '../lsp/diagnostics'
 import { registerLspLanguageFeatures } from '../lsp/hover'
 import { ensureLspClient, onLspClientReady } from '../lsp/shared-client'
 import { shouldStopServerOnLastEditorClose } from '../editor-close'
@@ -596,13 +596,6 @@ const promptThenSetGlobalTimewarp = async () => {
 // (lsp/shared-client) owns the single LspClient; this registrar owns only the editor
 // surface, swapping in the shared client when it is ready and replaying already-open
 // documents so the first document squiggles too.
-class NullLspClient {
-	request(): Promise<undefined> {
-		return Promise.resolve(undefined)
-	}
-	sendNotification(): void {}
-}
-
 const registerLspDiagnostics = (context: vscode.ExtensionContext) => {
 	const controller = new LspDiagnosticsController(new NullLspClient())
 	context.subscriptions.push(controller)
