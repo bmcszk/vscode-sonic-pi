@@ -28,7 +28,8 @@ const MIXER_ITEM = 98
 const LINK_ITEM = 97
 
 // Two playable blocks plus the file's tempo: the shape the per-cell lens and the tempo item
-// exist for. A whole-file run sends no workspace, so the daemon reports it as 'eval'.
+// exist for. A whole-file run splits into one run per playable block, each announced under its
+// own cell-key workspace (`file://<line>:<code>`).
 const FILE_TEXT = [
 	'use_bpm 90',
 	'',
@@ -86,6 +87,10 @@ async function main() {
 	let failures = 0
 	try {
 		await connect(host, wire)
+		failures += await runScenario('mute: a Mute cell click stops that run, never the session', mute, {
+			host,
+			wire,
+		})
 		failures += await runScenario('bpm: one set_link_bpm! run and one tempo on the item', bpm, {
 			host,
 			wire,
@@ -152,8 +157,8 @@ async function mute({ host, wire }) {
 	const runMark = wire.mark()
 	await host.runner.scriptRunEnsuresServer(FILE_TEXT)
 	const started = await wire.waitFor(
-		(entry) => entry.direction === 'push' && entry.address === '/run/started' && entry.args[1] === 'eval',
-		"the daemon to report the whole-file run under the 'eval' workspace",
+		isBlockARunStarted,
+		"the daemon to report block A's run under its cell-key workspace",
 		runMark,
 	)
 	const jobId = started.args[0]
@@ -214,6 +219,15 @@ async function unmute(host, wire, jobId) {
 		.pushesSince(mark)
 		.filter((entry) => entry.address === '/run/ended' && entry.args[0] === jobId)
 	assert.strictEqual(ended.length, 0, 'the unmuted run must not end the job it re-runs')
+}
+
+function isBlockARunStarted(entry) {
+	return (
+		entry.direction === 'push' &&
+		entry.address === '/run/started' &&
+		String(entry.args[1]).startsWith('file://') &&
+		String(entry.args[1]).includes(BLOCK_A)
+	)
 }
 
 // Given the file playing with its own tempo and the engine tempo known, when the status bar's
@@ -351,10 +365,7 @@ async function mutePerLoop({ host, wire }) {
 	const runMark = wire.mark()
 	await host.runner.scriptRunEnsuresServer(FILE_TEXT)
 	const startedA = await wire.waitFor(
-		(entry) =>
-			entry.direction === 'push' &&
-			entry.address === '/run/started' &&
-			String(entry.args[1]).includes('live_loop :a'),
+		isBlockARunStarted,
 		'the daemon to report the block-A run under its cell key',
 		runMark,
 	)
