@@ -106,14 +106,18 @@ export const handleMixerQuickPick = async (
 				void vscode.window.showErrorMessage('Volume must be a number from 0 to 100')
 				return state
 			}
-			const value = Math.min(100, Math.max(0, parseInt(match[1], 10)))
+			const value = parseInt(match[1], 10)
+			if (value < 0 || value > 100) {
+				void vscode.window.showErrorMessage('Volume must be a number from 0 to 100')
+				return state
+			}
 			bridge.sendMasterVolume(value)
 			defaults.onVolumeSet?.(value)
 			return state
 		}
 		case 'drive': {
 			const input = await vscode.window.showInputBox({
-				prompt: 'Drive (e.g., 1.0, 1.5, 2.0)',
+				prompt: 'Drive (0.25-4.0, out of range clamps)',
 				value: String(state.drive),
 			})
 			if (input === undefined) return state

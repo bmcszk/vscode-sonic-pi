@@ -462,7 +462,7 @@ test('showMixerQuickPick is non-reentrant: second dispatch while first awaits co
 	// Replace showInputBox to control resolution
 	const originalShowInputBox = vscodeStub.window.showInputBox
 	vscodeStub.window.showInputBox = (options) => {
-		if (options.prompt === 'Drive (e.g., 1.0, 1.5, 2.0)') {
+		if (options.prompt === 'Drive (0.25-4.0, out of range clamps)') {
 			return firstInputBox
 		}
 		return Promise.resolve(undefined)
@@ -493,6 +493,35 @@ test('showMixerQuickPick is non-reentrant: second dispatch while first awaits co
 
 	// Restore
 	vscodeStub.window.showInputBox = originalShowInputBox
+	bar.dispose()
+})
+
+test('stopping the server clears the stale Link tempo state and hides the item', () => {
+	// given a running server that reported both tempos and peers
+	createdItems = []
+	linkItem.shown = 0
+	linkItem.hidden = 0
+	linkItem.tooltip = ''
+	const bar = new SonicPiStatusBar({
+		sendVersionRequest: () => {},
+		sendMasterVolume: () => {},
+		...mixerBridge,
+	})
+	bar.setServerState('running')
+	bar.setLinkData({ sessionBpm: 120, bpm: 125, peers: 2 })
+	const hiddenBefore = linkItem.hidden
+
+	// when the server stops
+	bar.setServerState('stopped')
+
+	// then the tempo item is hidden and no old bpm survives into the next server
+	assert.strictEqual(linkItem.hidden - hiddenBefore, 1, 'the tempo item hides with the stopped server')
+	assert.strictEqual(bar.getCurrentBpm(), undefined, 'the prompt has no stale tempo default')
+	assert.strictEqual(bar.getSessionBpm(), undefined, 'the click gate sees no stale session tempo')
+	assert.strictEqual(linkItem.tooltip, undefined, 'the old Link tooltip dies with the server')
+	bar.setServerState('running')
+	bar.setLinkData({ peers: 1 })
+	assert.strictEqual(bar.getCurrentBpm(), undefined, 'a fresh server starts with no tempo')
 	bar.dispose()
 })
 

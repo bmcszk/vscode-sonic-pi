@@ -46,6 +46,12 @@ const {
 } = require('../../out/mixer-panel.js')
 
 let volumePrompt
+let errorMessages = []
+
+vscodeStub.window.showErrorMessage = (message) => {
+	errorMessages.push(message)
+	return Promise.resolve(undefined)
+}
 
 // The suite answers the box per test but always records the options it was opened with.
 const answerInputBox = (answer) => async (options) => {
@@ -227,6 +233,57 @@ test('handleMixerQuickPick Volume leaves the prompt value to the caller that own
 		'80',
 		'the daemon push is the fallback when this window has not set a volume yet',
 	)
+})
+
+test('handleMixerQuickPick Volume rejects out-of-range values instead of clamping them', async () => {
+	// given
+	const state = mixerState()
+	const volumeItem = buildMixerQuickPickItems(state).find((item) => item.action === 'volume')
+
+	for (const answer of ['101', '-1']) {
+		// when the user types a volume outside 0-100
+		errorMessages = []
+		const sent = []
+		let remembered = null
+		vscodeStub.window.showInputBox = answerInputBox(answer)
+		const next = await handleMixerQuickPick(
+			volumeItem,
+			state,
+			mixerBridge({ sendMasterVolume: (v) => sent.push(v) }),
+			{ lastSetPercent: 35, onVolumeSet: (v) => (remembered = v) },
+		)
+
+		// then the value is rejected with the promised range message and nothing is sent
+		assert.deepStrictEqual(sent, [], 'out-of-range volume ' + answer + ' sends nothing')
+		assert.deepStrictEqual(errorMessages, ['Volume must be a number from 0 to 100'])
+		assert.strictEqual(remembered, null, 'a rejected volume is never remembered')
+		assert.deepStrictEqual(next, state)
+	}
+})
+
+test('handleMixerQuickPick Drive keeps clamping and its prompt names the clamp range', async () => {
+	// given
+	const state = mixerState()
+	const driveItem = buildMixerQuickPickItems(state).find((item) => item.action === 'drive')
+	let sentDrive = null
+	let drivePrompt
+	vscodeStub.window.showInputBox = async (options) => {
+		drivePrompt = options.prompt
+		return '9'
+	}
+
+	// when the user types a drive above the band
+	await handleMixerQuickPick(
+		driveItem,
+		state,
+		mixerBridge({ setDrive: (v) => (sentDrive = v) }),
+	)
+
+	// then the send clamps to the top and the prompt tells the user about the range
+	assert.strictEqual(sentDrive, 4.0)
+	assert.match(drivePrompt, /0\.25/, 'the prompt names the low clamp')
+	assert.match(drivePrompt, /4(?:\.0)?/, 'the prompt names the high clamp')
+	assert.match(drivePrompt, /clamp/i, 'the prompt says out-of-range input clamps')
 })
 
 test('handleMixerQuickPick Drive opens input box and sends setDrive', async () => {
