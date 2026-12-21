@@ -65,6 +65,10 @@ const registerCommand = (id: string, handler: (...args: never[]) => unknown) => 
 	handlers[id] = handler as (...args: unknown[]) => unknown
 	return vscode.commands['registerCommand'](id, handler)
 }
+const registerTextEditorCommand = (id: string, handler: (editor: vscode.TextEditor) => unknown) => {
+	handlers[id] = handler as (...args: unknown[]) => unknown
+	return vscode.commands.registerTextEditorCommand(id, handler)
+}
 
 export const scriptRunEnsuresServer = async (code: string, offset = 0, cells: string[] = []) => {
 	// Command-Palette/editor Run must survive a cold window: a play before any boot went
@@ -810,7 +814,7 @@ const registerEditorCommands = (context: vscode.ExtensionContext) => {
 	)
 
 	context.subscriptions.push(
-		vscode.commands.registerTextEditorCommand('vscode-sonic-pi.run', (textEditor) => {
+		registerTextEditorCommand('vscode-sonic-pi.run', (textEditor) => {
 			let doc = textEditor.document
 			// If the focus is on something that is not ruby (i.e. something on the output pane),
 			// run the first found open ruby editor instead
@@ -884,7 +888,7 @@ const registerEditorCommands = (context: vscode.ExtensionContext) => {
 // apply the returned aligned text as a whole-document edit, cursor best-effort.
 const registerRunSelectedCommand = (context: vscode.ExtensionContext) => {
 	context.subscriptions.push(
-		vscode.commands.registerTextEditorCommand('vscode-sonic-pi.runselected', (textEditor) => {
+		registerTextEditorCommand('vscode-sonic-pi.runselected', (textEditor) => {
 			let doc = textEditor.document
 			// If the focus is on something that is not ruby (i.e. something on the output pane),
 			// run the first found open ruby editor instead
@@ -933,6 +937,7 @@ const registerRunSelectedCommand = (context: vscode.ExtensionContext) => {
 					code = doc.getText()
 					main.flashCode(textEditor, true)
 					runFileCode(code)
+					return
 				}
 			}
 			main.flashCode(textEditor, false)
@@ -943,7 +948,7 @@ const registerRunSelectedCommand = (context: vscode.ExtensionContext) => {
 
 const registerBeautifyCommand = (context: vscode.ExtensionContext) => {
 	context.subscriptions.push(
-		vscode.commands.registerTextEditorCommand('vscode-sonic-pi.beautify', (textEditor) => {
+		registerTextEditorCommand('vscode-sonic-pi.beautify', (textEditor) => {
 			const doc = textEditor.document
 			if (doc.languageId !== 'sonic-pi') {
 				return
