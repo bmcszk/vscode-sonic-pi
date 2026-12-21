@@ -235,6 +235,7 @@ function createExtensionHost({ settings, documentPath, documentText }) {
 			getConfiguration: configurationReader(settings),
 			workspaceFolders: [{ uri: fileUri(path.dirname(documentPath)) }],
 			notebookDocuments: [],
+			textDocuments: [],
 			visibleTextEditors: [],
 			onDidChangeConfiguration: () => disposable(),
 			onDidChangeTextDocument: () => disposable(),

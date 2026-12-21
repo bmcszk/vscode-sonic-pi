@@ -146,6 +146,7 @@ const vscodeStub = {
 		registerNotebookSerializer: () => disposable(),
 		visibleTextEditors: [],
 		notebookDocuments: [],
+		textDocuments: [],
 		onDidOpenNotebookDocument: () => disposable(),
 	},
 }
