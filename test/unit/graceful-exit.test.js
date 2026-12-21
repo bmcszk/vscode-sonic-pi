@@ -10,6 +10,7 @@ const os = require('os')
 const path = require('path')
 const { spawn } = require('child_process')
 const Module = require('module')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const repoRoot = path.resolve(__dirname, '../..')
 const RealOSC = require('osc-js') // captured before Module._load is overridden
@@ -21,7 +22,7 @@ const errorsShown = []
 // What the window put on the wire in the current test: one send queue serves every Main.
 let wire = []
 let spawnedServers = []
-let oscInstances = []
+const oscInstances = []
 
 class FakeOscSender {
 	constructor(port) {
@@ -102,32 +103,7 @@ Module._load = function (request) {
 	return load.apply(this, arguments)
 }
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		this.plugin = { socket: { connect: () => {}, on: () => {} } }
-		oscInstances.push(this)
-	}
-	open() {}
-	on(address, callback) {
-		this.handlers.set(address, callback)
-	}
-	send() {}
-	close() {}
-	fire(address, args) {
-		const callback = this.handlers.get(address)
-		if (!callback) throw new Error(`no handler for ${address}`)
-		callback({ address, args })
-	}
-	dispose() {}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances)
 const oscJsModule = FakeOsc
 
 const { Main } = require('../../out/source-runner/main.js')
@@ -266,7 +242,7 @@ const killLeftovers = () => {
 		if (alive(child)) child.kill('SIGKILL')
 	}
 	spawnedServers = []
-	oscInstances = []
+	oscInstances.length = 0
 	wire = []
 	errorsShown.length = 0
 }

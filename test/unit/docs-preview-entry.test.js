@@ -8,48 +8,11 @@ const assert = require('assert')
 
 const Module = require('module')
 const { EventEmitter } = require('events')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const oscInstances = []
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		this.sent = []
-		oscInstances.push(this)
-		const events = new Map()
-		this.plugin = {
-			socket: {
-				connect: () => {},
-				on: (name, cb) => {
-					events.set(name, cb)
-				},
-				emit: (name, err) => {
-					const cb = events.get(name)
-					if (cb) cb(err)
-				},
-			},
-		}
-	}
-	open() {}
-	on(address, callback) {
-		if (address === 'error') {
-			this.plugin.socket.on('error', callback)
-			return
-		}
-		this.handlers.set(address, callback)
-		return this.handlers.size
-	}
-	send(message) {
-		this.sent.push(message)
-	}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances)
 
 const openedDocuments = []
 const shownDocuments = []

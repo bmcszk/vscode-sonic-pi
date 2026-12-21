@@ -6,40 +6,12 @@ const assert = require('assert')
 
 const Module = require('module')
 const { EventEmitter } = require('events')
+const { fakeOscFor } = require('./helpers/fake-osc.js')
 
 const oscInstances = []
 const socketEvents = []
 
-class FakeOsc {
-	constructor() {
-		this.handlers = new Map()
-		this.closed = false
-		oscInstances.push(this)
-	}
-	open() {
-		socketEvents.push({ instance: this, event: 'open' })
-	}
-	close() {
-		this.closed = true
-		socketEvents.push({ instance: this, event: 'close' })
-	}
-	on(address, callback) {
-		this.handlers.set(address, callback)
-		return this.handlers.size
-	}
-	fire(address) {
-		const callback = this.handlers.get(address)
-		if (!callback) throw new Error(`no handler for ${address}`)
-		callback()
-	}
-}
-FakeOsc.Message = class {
-	constructor(address, ...args) {
-		this.address = address
-		this.args = args
-	}
-}
-FakeOsc.DatagramPlugin = class {}
+const FakeOsc = fakeOscFor(oscInstances, (event) => socketEvents.push(event))
 
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
@@ -133,7 +105,7 @@ const tests = {
 		const osc = oscInstances[oscInstances.length - 1]
 		const inuse = new Error('bind EADDRINUSE')
 		inuse.code = 'EADDRINUSE'
-		osc.handlers.get('error')(inuse)
+		osc.sendError(inuse)
 
 		const deafLine = logged[0]
 		assert.ok(
