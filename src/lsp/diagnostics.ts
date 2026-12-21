@@ -139,6 +139,7 @@ export class LspDiagnosticsController {
 	}
 
 	private async pullAndPublish(document: vscode.TextDocument): Promise<void> {
+		const version = document.version
 		let result: { items?: LspDiagnosticItem[] } | undefined
 		try {
 			result = (await this.client.request('textDocument/diagnostic', {
@@ -149,6 +150,7 @@ export class LspDiagnosticsController {
 			return
 		}
 		if (!result) return
+		if (document.version !== version) return
 		if (this.closed.has(document.uri.toString())) return
 		this.collection.set(document.uri, (result.items ?? []).map(toVscodeDiagnostic))
 	}
