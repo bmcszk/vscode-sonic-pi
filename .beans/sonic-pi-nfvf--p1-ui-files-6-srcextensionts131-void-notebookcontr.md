@@ -1,0 +1,26 @@
+---
+# sonic-pi-nfvf
+title: 'P1 ui-files #6: `src/extension.ts:131` — void notebookController.playCellFromURI(...) discards a promise that can reje'
+status: draft
+type: task
+created_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-21T22:31:11Z
+parent: sonic-pi-p1fk
+---
+
+## Finding (ui-files lane, re-evaluation report reviews/re-master.ui-files.md, finding #6)
+
+**Location:** `src/extension.ts:131`
+**Severity:** P1
+
+`void notebookController.playCellFromURI(...)` discards a promise that can reject (`notebook.ts:293` throws for a never-played cell, the exact case the keybinding hits on first play), so the user gets an unhandled rejection instead of the message — fix: catch and `showErrorMessage`, or make `playCellFromURI` show the message and return instead of throwing.
+
+## Acceptance criteria
+
+- [ ] Fix is red-first where a test can reach it; pure deletions carry a grep proof
+- [ ] npm test green; budgets hold; zero suppressions
+
+## Skills for coder
+
+- /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
+- /home/blaze/.agents/skills/ponytail/SKILL.md
