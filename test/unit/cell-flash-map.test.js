@@ -6,6 +6,9 @@ const assert = require('assert')
 
 const { CellFlashMap, flashPaintFor, flashedCellKey } = require('../../out/cell-flash-map.js')
 
+const CELL_A = 'vscode-notebook-cell:/book.pibook#W0sZmlsZQ%3D%3D'
+const CELL_B = 'vscode-notebook-cell:/book.pibook#W1sZmlsZQ%3D%3D'
+
 function fakeClock() {
 	let now = 1000
 	return {
@@ -157,6 +160,50 @@ const tests = {
 		assert.deepStrictEqual(flashPaintFor(flashes, 'eval', 'file:///crash.pi', 2), {
 			kind: 'none',
 		})
+	},
+
+	'a flash carrying the joined cell-URI workspace paints the owning cell at its local line'() {
+		const { flashes } = mapWithScript([
+			{ cellKey: CELL_A, content: 'play 60\nsleep 1' },
+			{ cellKey: CELL_B, content: 'sample :bd_haus' },
+		])
+		const workspace = `${CELL_A}|${CELL_B}`
+
+		assert.deepStrictEqual(flashPaintFor(flashes, workspace, CELL_B, 3), {
+			kind: 'in-cell',
+			line: 1,
+		})
+		assert.deepStrictEqual(flashPaintFor(flashes, workspace, CELL_A, 2), {
+			kind: 'in-cell',
+			line: 2,
+		})
+		assert.deepStrictEqual(flashPaintFor(flashes, workspace, 'file:///crash.pi', 1), {
+			kind: 'none',
+		})
+		assert.deepStrictEqual(flashPaintFor(flashes, workspace, undefined, 1), { kind: 'none' })
+	},
+
+	'a single cell-URI workspace resolves like the joined one'() {
+		const { flashes } = mapWithScript([{ cellKey: CELL_A, content: 'play 60\nsleep 1' }])
+
+		assert.deepStrictEqual(flashPaintFor(flashes, CELL_A, CELL_A, 2), {
+			kind: 'in-cell',
+			line: 2,
+		})
+		assert.strictEqual(flashedCellKey(flashes, CELL_A, 2), CELL_A)
+	},
+
+	'the flashed joined-script line names the owning cell for the joined cell-URI workspace'() {
+		const { flashes } = mapWithScript([
+			{ cellKey: CELL_A, content: 'play 60\nsleep 1' },
+			{ cellKey: CELL_B, content: 'sample :bd_haus' },
+		])
+		const workspace = `${CELL_A}|${CELL_B}`
+
+		assert.strictEqual(flashedCellKey(flashes, workspace, 1), CELL_A)
+		assert.strictEqual(flashedCellKey(flashes, workspace, 3), CELL_B)
+		assert.strictEqual(flashedCellKey(flashes, workspace, 4), undefined)
+		assert.strictEqual(flashedCellKey(flashes, `${CELL_A}|file:///other.pi`, 1), undefined)
 	},
 
 	'a joined-script flash outside every cell and a foreign workspace paint nothing'() {
