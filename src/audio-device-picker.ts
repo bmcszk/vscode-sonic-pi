@@ -51,7 +51,6 @@ export const buildDeviceQuickPickItems = (devices: DeviceNames | DeviceNames[]):
 		for (const name of group.names) {
 			items.push({
 				label: name,
-				description: SECTION_LABELS[group.kind].replace(/s$/, ''),
 				action: 'switch',
 				deviceName: name,
 			})
