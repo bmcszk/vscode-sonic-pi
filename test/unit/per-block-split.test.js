@@ -181,6 +181,33 @@ const tests = {
 		assert.strictEqual(code.match(/use_bpm 90/g).length, 1, 'settings must be sent exactly once')
 	},
 
+	async 'the second block wire code starts with exactly its editor line count of pad lines'() {
+		// given
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		booted(main, 13)
+		const sender = oscSenders.at(-1)
+		sender.sent.length = 0
+
+		// when
+		main.runCode(DOC_TWO_BLOCKS)
+		await flush()
+		await flush()
+
+		// then
+		const runCodes = sender.sent.filter((m) => m.address === '/run-code')
+		assert.strictEqual(runCodes.length, 2, 'expected 2 /run-code sends (one per block)')
+		const secondLines = runCodes[1].args[1].split('\n')
+		const padLines = secondLines.findIndex((line) => line !== '#')
+		const expectedLine = DOC_TWO_BLOCKS.split('\n').indexOf('live_loop :b do')
+		assert.strictEqual(
+			padLines,
+			expectedLine,
+			`second block wire code must carry exactly ${expectedLine} pad lines, got ${padLines}`,
+		)
+		assert.strictEqual(secondLines[padLines], 'live_loop :b do', 'block B follows its pad lines')
+	},
+
 	async 'whole-file run with three playable blocks sends three /run-code messages'() {
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
