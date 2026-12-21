@@ -39,6 +39,7 @@ import { cellKeyFor, cellBlocksOf } from '../codelenses'
 import { PlayingLineHighlighter } from '../playing-lines'
 import { SonicPiStatusBar } from '../statusbar'
 import { LspDiagnosticsController } from '../lsp/diagnostics'
+import { registerLspLanguageFeatures } from '../lsp/hover'
 import { ensureLspClient, onLspClientReady } from '../lsp/shared-client'
 import { shouldStopServerOnLastEditorClose } from '../editor-close'
 import { MuteRegistry } from '../loop-mute'
@@ -448,6 +449,7 @@ export function activate(context: vscode.ExtensionContext) {
 	registerEditorCommands(context)
 	registerRunOnSave(context)
 	registerLspDiagnostics(context)
+	registerLspLanguageFeatures(context)
 }
 
 // Live-loop badges: a gutter '♪ :name' on every alive loop's header line. The daemon's
