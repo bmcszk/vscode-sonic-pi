@@ -166,23 +166,35 @@ function activateRunner() {
 	flashPaintCount = 0
 }
 
-function editorWithEmptySelection(text) {
+const ONE_BLOCK = ['live_loop :a do', '  play 60', '  sleep 1', 'end'].join('\n')
+
+function editorWithText(text, selection, selected) {
 	return {
 		document: {
 			languageId: 'sonic-pi',
 			uri: { scheme: 'file', toString: () => 'file:///tmp/run-selected.rb' },
-			getText: (...args) => (args.length > 0 ? '' : text),
+			getText: (...args) => (args.length > 0 ? selected : text),
 			positionAt: (offset) => {
 				const before = text.slice(0, offset).split('\n')
 				return { line: before.length - 1, character: before[before.length - 1].length }
 			},
 		},
-		selection: {
-			anchor: { line: 0, character: 0 },
-			active: { line: 0, character: 0 },
-		},
+		selection,
 		setDecorations() {},
 	}
+}
+
+function editorWithEmptySelection(text) {
+	const at = { line: 0, character: 0 }
+	return editorWithText(text, { anchor: at, active: at }, '')
+}
+
+function editorWithSelection(text, startLine, endLine) {
+	const lines = text.split('\n')
+	const start = { line: startLine, character: 0 }
+	const end = { line: endLine, character: lines[endLine].length }
+	const selection = { anchor: start, active: end, start, end }
+	return editorWithText(text, selection, lines.slice(startLine, endLine + 1).join('\n'))
 }
 
 const wire = () => oscInstances[oscInstances.length - 1].sent
@@ -208,11 +220,85 @@ const tests = {
 		)
 		assert.strictEqual(
 			addresses('/stop-all-jobs').length,
-			2,
-			'no /stop-all-jobs storm: one per block from the single generation, not two',
+			1,
+			'one session stop before the per-block runs, matching per-block-split.test.js',
 		)
 		assert.ok(runs[0].args[2].includes('live_loop :a'), 'first run carries block A cell key')
 		assert.ok(runs[1].args[2].includes('live_loop :b'), 'second run carries block B cell key')
+	},
+
+	async 'empty selection on a single-block file runs that block'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = 'always'
+		settings.safeMode = false
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+
+		// when
+		handler(editorWithEmptySelection(ONE_BLOCK))
+		await flush()
+
+		// then
+		const runs = addresses('/run-code')
+		assert.strictEqual(runs.length, 1, 'a single-block file runs once, not zero times')
+		assert.strictEqual(addresses('/stop-all-jobs').length, 1, 'one session stop')
+		assert.ok(runs[0].args[1].includes('live_loop :a'), 'the block code reaches the daemon')
+		assert.ok(runs[0].args[2].includes('live_loop :a'), 'the run carries the block cell key')
+	},
+
+	async 'empty selection on a multi-block file stops once and prefixes safe mode on every block'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = 'always'
+		settings.safeMode = true
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+
+		// when
+		handler(editorWithEmptySelection(TWO_BLOCKS))
+		await flush()
+
+		// then
+		const runs = addresses('/run-code')
+		assert.strictEqual(runs.length, 2, 'one run per playable block')
+		assert.strictEqual(addresses('/stop-all-jobs').length, 1, 'one session stop before the blocks')
+		for (const run of runs) {
+			assert.strictEqual(
+				run.args[1].split('\n')[0],
+				'use_arg_checks true #__nosave__ set by Qt GUI user preferences.',
+				'every block payload starts with the safe-mode prefix',
+			)
+		}
+		settings.safeMode = false
+	},
+
+	async 'non-empty selection runs at its document-absolute offset and cell key'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = 'always'
+		settings.safeMode = false
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+		const lines = TWO_BLOCKS.split('\n')
+		const blockBLine = lines.indexOf('live_loop :b do')
+
+		// when
+		handler(editorWithSelection(TWO_BLOCKS, blockBLine, lines.length - 1))
+		await flush()
+
+		// then
+		const runs = addresses('/run-code')
+		assert.strictEqual(runs.length, 1, 'the selection runs once')
+		assert.strictEqual(addresses('/stop-all-jobs').length, 1, 'one session stop')
+		const sentLines = runs[0].args[1].split('\n')
+		assert.strictEqual(
+			sentLines[blockBLine],
+			'live_loop :b do',
+			'the selection block sits at its document-absolute line',
+		)
+		assert.ok(
+			runs[0].args[2].startsWith(`file://${blockBLine}:`),
+			`the cell key names the document-absolute line ${blockBLine}, got ${runs[0].args[2]}`,
+		)
+		assert.ok(runs[0].args[2].includes('live_loop :b'), 'the cell key carries the selected block')
 	},
 
 	async 'empty selection answering Yes, once runs the file once and flashes once'() {
