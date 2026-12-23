@@ -1,11 +1,12 @@
 ---
 # sonic-pi-nfvf
 title: 'P1 ui-files #6: `src/extension.ts:131` — void notebookController.playCellFromURI(...) discards a promise that can reje'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
 ---
 
 ## Finding (ui-files lane, re-evaluation report reviews/re-master.ui-files.md, finding #6)
@@ -24,3 +25,5 @@ parent: sonic-pi-p1fk
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

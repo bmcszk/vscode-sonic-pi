@@ -1,11 +1,14 @@
 ---
 # sonic-pi-ab9i
 title: 'P1 test-suites #4.1: No test clicks **Run** (the `vscode-sonic-pi.run` command / Run lens) on a multi-block file and a'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
+blocked_by:
+    - sonic-pi-98si
 ---
 
 ## Finding (test-suites lane, re-evaluation report reviews/re-master.test-suites.md, finding #4.1)
@@ -25,3 +28,5 @@ Fix: in `editor-controls.integration.js` add one test: two-block fixture, `execu
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1h human dev

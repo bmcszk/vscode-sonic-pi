@@ -1,12 +1,12 @@
 ---
 # sonic-pi-98si
 title: 'Bug P0: runFileCode reimplements the whole-file split - single-block runs send nothing, N stop-alls kill earlier blocks, selection offsets wrong'
-status: draft
+status: todo
 type: bug
 priority: critical
 created_at: 2026-12-21T22:18:53Z
-updated_at: 2026-12-21T22:18:53Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:26Z
+parent: sonic-pi-on6u
 ---
 
 ## Root cause (parent-verified against code during re-evaluation)
@@ -34,3 +34,5 @@ Delete runFileCode's split loop; call main.runCode(code, 0, []) (or carry the se
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md (one path owns the split)
+
+Estimate: 3h human dev

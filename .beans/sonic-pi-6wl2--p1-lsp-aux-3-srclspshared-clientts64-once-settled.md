@@ -1,11 +1,12 @@
 ---
 # sonic-pi-6wl2
 title: 'P1 lsp-aux #3: `src/lsp/shared-client.ts:64` — Once settled as ''ready'', a later respawn-exhausted crash (client.ts:283'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-21T22:31:12Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
 ---
 
 ## Finding (lsp-aux lane, re-evaluation report reviews/re-master.lsp-aux.md, finding #3)
@@ -24,3 +25,5 @@ Once settled as `'ready'`, a later respawn-exhausted crash (`client.ts:283-287` 
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1h human dev

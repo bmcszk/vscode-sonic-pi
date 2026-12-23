@@ -1,11 +1,12 @@
 ---
 # sonic-pi-4xvz
 title: 'P1 ui-files #2: `src/cue-inspector.ts:11` (class), no `onDidChangeTreeData` — cues are added by cueStore.add (source-r'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
 ---
 
 ## Finding (ui-files lane, re-evaluation report reviews/re-master.ui-files.md, finding #2)
@@ -24,3 +25,5 @@ cues are added by `cueStore.add` (`source-runner/extension.ts:607`) but the `Tre
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1h human dev

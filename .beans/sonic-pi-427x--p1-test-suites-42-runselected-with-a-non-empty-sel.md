@@ -1,11 +1,14 @@
 ---
 # sonic-pi-427x
 title: 'P1 test-suites #4.2: `runselected` with a **non-empty** selection is untested. — Evidence: extension.ts:911-912 is the'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
+blocked_by:
+    - sonic-pi-98si
 ---
 
 ## Finding (test-suites lane, re-evaluation report reviews/re-master.test-suites.md, finding #4.2)
@@ -25,3 +28,5 @@ Fix: one test in `run-selected.test.js`: `getText(range)` returns `'play 60'` fo
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

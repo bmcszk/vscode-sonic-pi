@@ -1,12 +1,12 @@
 ---
 # sonic-pi-zsy8
 title: 'Bug P1: mixer settings watcher watches a nonexistent config section - invertStereo/forceMono never sent'
-status: draft
+status: todo
 type: bug
 priority: high
 created_at: 2026-12-21T22:19:06Z
-updated_at: 2026-12-21T22:19:06Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
 ---
 
 ## Root cause (parent-verified)
@@ -22,3 +22,5 @@ Watch 'vscode-sonic-pi'; fix the openSettings command id if stale; invoke update
 [ ] red-first unit: changing a vscode-sonic-pi mixer setting fires updateMixerSettings (spy seam)
 [ ] server boot applies stored mixer settings once (red-first)
 [ ] npm test green
+
+Estimate: 1h human dev

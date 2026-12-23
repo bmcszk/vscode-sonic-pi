@@ -1,12 +1,12 @@
 ---
 # sonic-pi-w4dm
 title: 'Bug P1: daemon stdout handler re-parses every chunk - false aborts and mid-session send-queue/cue re-arms'
-status: draft
+status: todo
 type: bug
 priority: high
 created_at: 2026-12-21T22:19:06Z
-updated_at: 2026-12-21T22:19:06Z
-parent: sonic-pi-p1fk
+updated_at: 2026-12-23T13:10:27Z
+parent: sonic-pi-on6u
 ---
 
 ## Root cause (parent-verified)
@@ -21,3 +21,5 @@ Check settled.value first (log-and-return), and parse line-buffered (split chunk
 
 [ ] red-first unit pins: one parse, later chunks ignored (or only logged)
 [ ] npm test green
+
+Estimate: 2h human dev
