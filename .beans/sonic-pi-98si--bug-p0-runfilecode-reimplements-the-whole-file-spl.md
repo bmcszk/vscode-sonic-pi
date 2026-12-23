@@ -1,11 +1,11 @@
 ---
 # sonic-pi-98si
 title: 'Bug P0: runFileCode reimplements the whole-file split - single-block runs send nothing, N stop-alls kill earlier blocks, selection offsets wrong'
-status: todo
+status: in-progress
 type: bug
 priority: critical
 created_at: 2026-12-21T22:18:53Z
-updated_at: 2026-12-23T13:10:26Z
+updated_at: 2026-12-23T13:23:27Z
 parent: sonic-pi-on6u
 ---
 
@@ -36,3 +36,11 @@ Delete runFileCode's split loop; call main.runCode(code, 0, []) (or carry the se
 - /home/blaze/.agents/skills/ponytail/SKILL.md (one path owns the split)
 
 Estimate: 3h human dev
+
+## Proof of Work
+
+- RED-first (worker, dated UTC 2026-12-23 13:17:09, before src edits): single-block runselected 0!==1 sends; multi-block 2!==1 stop-alls; non-empty selection 0!==1; stop-shape pin 2!==1.
+- Fix (067ab2d, parent-reviewed diff + gates re-run): runFileCode deleted its split loop and delegates to main.runCode(code, offset, cells) - one path owns the split (settings carry, safeMode prefix, ONE stop-all, per-block jobs via wholeFileBlocks); runselected passes selection.start.line so non-empty selections get document-absolute padding + cell key; the divergent :210 pin updated 2->1 with the reason recorded; cellBlocksOf import dropped.
+- Parent verification on 067ab2d: unit battery 63/63, lint 0, tsc clean, format clean, budgets extension.ts 955 / main.ts 983.
+- Residual: a multi-block non-empty selection executes as one block at its document-absolute offset (contract-permitted fallback; per-loop split inside one selection not applied).
+- Landing: PR #11 (https://github.com/bmcszk/vscode-sonic-pi/pull/11) OPEN, CI green, mergeable CLEAN - awaiting the human merge.
