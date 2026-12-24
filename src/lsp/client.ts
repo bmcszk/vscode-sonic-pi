@@ -135,23 +135,30 @@ export class LspClient {
 		this.spawnCount++
 		this.lastStderr = ''
 		this.options.onSpawn?.()
-		const server = spawn(this.options.serverPath, [], {
-			cwd: this.options.workspaceFolderUri,
-			env: {
-				...process.env,
-				BUNDLE_GEMFILE: path.join(this.options.workspaceFolderUri, DUMMY_BUNDLE_GEMFILE),
-			},
-			stdio: ['pipe', 'pipe', 'pipe'],
-		})
-		this.server = server
-		this.serverPid = server.pid
-		server.on('close', () => this.onServerExit(server))
-		server.on('error', () => this.onServerExit(server))
-		server.stdout?.on('data', (chunk) => this.onServerStdout(chunk))
-		server.stderr?.on('data', (chunk) => {
-			this.lastStderr += chunk
-		})
-		await this.performHandshake()
+		let server: ChildProcess
+		try {
+			server = spawn(this.options.serverPath, [], {
+				cwd: this.options.workspaceFolderUri,
+				env: {
+					...process.env,
+					BUNDLE_GEMFILE: path.join(this.options.workspaceFolderUri, DUMMY_BUNDLE_GEMFILE),
+				},
+				stdio: ['pipe', 'pipe', 'pipe'],
+			})
+			this.server = server
+			this.serverPid = server.pid
+			server.on('close', () => this.onServerExit(server))
+			server.on('error', () => this.onServerExit(server))
+			server.stdout?.on('data', (chunk) => this.onServerStdout(chunk))
+			server.stderr?.on('data', (chunk) => {
+				this.lastStderr += chunk
+			})
+			await this.performHandshake()
+		} catch {
+			await this.killServer()
+			if (!this.stopRequested) this.enterDegraded()
+			return
+		}
 		if (this.stopRequested || this.server !== server) return
 		this.state = 'ready'
 		this.options.onReady?.()

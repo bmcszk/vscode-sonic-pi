@@ -46,6 +46,7 @@ const makeServerScript = (opts = {}) => {
 		`const MALFORMED_FRAME = ${opts.malformedFrame ? 'true' : 'false'}`,
 		`const OUT_OF_ORDER = ${opts.outOfOrder ? 'true' : 'false'}`,
 		`const SILENT_SLOW = ${opts.silentSlow ? 'true' : 'false'}`,
+		`const SILENT_INITIALIZE = ${opts.silentInitialize ? 'true' : 'false'}`,
 		`const CAPABILITIES = ${JSON.stringify(capabilities)}`,
 		`const FS = require('fs')`,
 		'const marker = (name, data) => {',
@@ -63,7 +64,7 @@ const makeServerScript = (opts = {}) => {
 		'const reply = (msg) => {',
 		'  if (msg.method === "initialize") {',
 		'    marker("initialize", msg.params)',
-		'    send({ id: msg.id, result: { capabilities: CAPABILITIES } })',
+		'    if (!SILENT_INITIALIZE) send({ id: msg.id, result: { capabilities: CAPABILITIES } })',
 		'  } else if (msg.method === "initialized") {',
 		'    marker("initialized", {})',
 		'    if (MALFORMED_FRAME) {',
@@ -510,6 +511,35 @@ const tests = {
 		await waitFor(() => client.state === 'degraded', 'degraded after spawn errors')
 		assert.strictEqual(spawnAttempts, 2, 'initial spawn + one respawn through exit cleanup')
 		assert.strictEqual(client.serverPid, undefined, 'failed server cleared from state')
+	},
+
+	async 'a first-spawn handshake timeout degrades and kills the live server'() {
+		const { script, markerDir } = makeServerScript({ silentInitialize: true })
+		const workspace = fs.mkdtempSync(path.join(tmpRoot, 'handshake-timeout-'))
+		const client = new LspClient({ serverPath: script, workspaceFolderUri: workspace })
+
+		// when: the initialize request never gets a reply and times out
+		await client.start().catch(() => {})
+
+		// then: the client settles degraded instead of staying starting
+		assert.strictEqual(client.state, 'degraded', 'timed-out handshake settles degraded')
+		const pid = readMarker(markerDir, 'spawn').pid
+		await waitFor(() => !pidAlive(pid), 'server process killed', 3000)
+		assert.strictEqual(client.serverPid, undefined, 'dead server cleared from state')
+	},
+
+	async 'a synchronous spawn throw degrades instead of leaving the client starting'() {
+		const client = new LspClient({
+			serverPath: 'bad\0path',
+			workspaceFolderUri: tmpRoot,
+		})
+
+		// when: spawn throws synchronously during the first start
+		await client.start().catch(() => {})
+
+		// then: no live server exists and the client settles degraded
+		assert.strictEqual(client.state, 'degraded', 'sync spawn throw settles degraded')
+		assert.strictEqual(client.serverPid, undefined, 'no server pid after spawn throw')
 	},
 
 	async 'dispose while starting still kills the spawned server'() {
