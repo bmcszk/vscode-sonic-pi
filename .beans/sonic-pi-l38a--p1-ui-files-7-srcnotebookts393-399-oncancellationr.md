@@ -1,11 +1,11 @@
 ---
 # sonic-pi-l38a
 title: 'P1 ui-files #7: `src/notebook.ts:393-399` — onCancellationRequested runs this.runScript(silenceScript(...), true) whic'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-24T01:01:07Z
+updated_at: 2026-12-24T01:35:25Z
 parent: sonic-pi-on6u
 ---
 
@@ -27,3 +27,10 @@ parent: sonic-pi-on6u
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 1.5h human dev
+
+## Proof of Work
+
+- RED (worker, 2026-12-24T01:31:18Z): job 5 belongs to the real run - [] vs ['real-cell'] (cancellation resolver consumed the oldest pending slot).
+- Fix (60b3b95, parent-reviewed + gates re-run): RunResolvers.addPending flags cancellation entries; startRun skips flagged entries and maps the real run to its own cells.
+- Parent verification on c827ee2 tip: battery 63/63, lint/tsc/format clean.
+- Residual: none.

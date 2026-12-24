@@ -1,11 +1,11 @@
 ---
 # sonic-pi-nfvf
 title: 'P1 ui-files #6: `src/extension.ts:131` — void notebookController.playCellFromURI(...) discards a promise that can reje'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-24T01:01:07Z
+updated_at: 2026-12-24T01:35:25Z
 parent: sonic-pi-on6u
 ---
 
@@ -27,3 +27,10 @@ parent: sonic-pi-on6u
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 0.5h human dev
+
+## Proof of Work
+
+- RED (worker, 2026-12-24T01:29:35Z): the first-play hint was shown to the user - unhandled promise discarded the rejection.
+- Fix (ccba2e5, parent-reviewed + gates re-run): runCell awaits playCellFromURI and routes rejection through showErrorMessage; the test asserts zero unhandled rejections.
+- Parent verification on c827ee2 tip: battery 63/63, lint/tsc/format clean.
+- Residual: none.
