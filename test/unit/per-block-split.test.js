@@ -79,7 +79,7 @@ function booted(main, tokenOffset) {
 	const started = main.startServer()
 	spawnedServer.stdout.emit(
 		'data',
-		Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}`),
+		Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}\n`),
 	)
 	return started
 }

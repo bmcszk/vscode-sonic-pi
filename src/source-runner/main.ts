@@ -529,6 +529,7 @@ export class Main {
 		const args: string[] = [this.daemonLauncherPath] // No need for launch args on the new daemon script
 		// Settled once the boot promise resolves/rejects: a later daemon exit is life-cycle.
 		const settled = { value: false }
+		let pending = ''
 		return new Promise<void>((resolve, reject) => {
 			// detached + unref: the daemon outlives reloads; a re-activating host adopts it.
 			const ruby_server = child_process.spawn(this.rubyPath, args, {
@@ -540,24 +541,33 @@ export class Main {
 			wireBootFailure(ruby_server, (line) => this.logOutput.appendLine(line), reject, settled)
 			ruby_server.stdout.on('data', (data: Buffer) => {
 				this.logOutput.appendLine(`Daemon Out: ${data}`)
-				const ports = parseDaemonStdout(data.toString())
-				if (!ports) {
-					this.logOutput.appendLine('Daemon did not report a numeric token, aborting server start')
+				if (settled.value) return
+				pending += data.toString()
+				const lines = pending.split('\n')
+				pending = lines.pop() ?? ''
+				for (const line of lines) {
+					const ports = parseDaemonStdout(line)
+					if (!ports) {
+						this.logOutput.appendLine(
+							'Daemon did not report a numeric token, aborting server start',
+						)
+						settled.value = true
+						reject(new Error('Unrecognized daemon stdout line: ' + line))
+						return
+					}
+
+					this.daemonPort = ports.daemonPort
+					this.guiListenToServerPort = ports.guiListenToServerPort
+					const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
+					this.serverOscCuesPort = cuesPort
+					this.guiUuid = ports.token
+					this.armSendQueue(ports.serverSendToGuiPort)
+					this.replaceCueBenchSender(cuesPort)
+
 					settled.value = true
-					reject(new Error('Unrecognized daemon stdout line: ' + data))
+					resolve() // Assume stuff is ok instantly....
 					return
 				}
-
-				this.daemonPort = ports.daemonPort
-				this.guiListenToServerPort = ports.guiListenToServerPort
-				const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
-				this.serverOscCuesPort = cuesPort
-				this.guiUuid = ports.token
-				this.armSendQueue(ports.serverSendToGuiPort)
-				this.replaceCueBenchSender(cuesPort)
-
-				settled.value = true
-				resolve() // Assume stuff is ok instantly....
 			})
 
 			ruby_server.stderr.on('data', (data: Buffer) => {
