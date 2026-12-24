@@ -24,18 +24,22 @@ import {
 	serverIsRunning,
 	openInitFile,
 	previewEntry,
+	checkSonicPiInstall,
 } from './source-runner/extension'
 import type { DocsEntry } from './docs-browser'
 import { SonicPiCodeLensProvider, STOP_CELL_COMMAND } from './codelenses'
 
 const selector = { language: 'sonic-pi' }
 
-// One-shot informational and navigation commands: no runner or notebook state involved.
+// One-shot informational and navigation commands.
 const registerStaticCommands = (context: vscode.ExtensionContext) => {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('vscode-sonic-pi.checkInstall', () => {
-			void vscode.commands.executeCommand('setContext', 'sonicPiInstalled', true)
-			void vscode.window.showInformationMessage('All Good!')
+			const installed = checkSonicPiInstall()
+			void vscode.commands.executeCommand('setContext', 'sonicPiInstalled', installed)
+			if (installed) {
+				void vscode.window.showInformationMessage('All Good!')
+			}
 		}),
 		vscode.commands.registerCommand('vscode-sonic-pi.openExamples', () => {
 			void vscode.commands.executeCommand(
