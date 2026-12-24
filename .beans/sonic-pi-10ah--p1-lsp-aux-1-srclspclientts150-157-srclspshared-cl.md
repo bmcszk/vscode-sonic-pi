@@ -1,11 +1,11 @@
 ---
 # sonic-pi-10ah
 title: 'P1 lsp-aux #1: `src/lsp/client.ts:150-157` + `src/lsp/shared-client.ts:64` — A first spawn whose handshake fails (5 s '
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-24T01:01:07Z
+updated_at: 2026-12-24T01:24:45Z
 parent: sonic-pi-on6u
 ---
 
@@ -27,3 +27,10 @@ A first spawn whose handshake fails (5 s `initialize` timeout at `client.ts:193-
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 2h human dev
+
+## Proof of Work
+
+- RED (worker, dated in original run): handshake-timeout case left state 'starting', no degraded transition, process alive.
+- Fix (7e7c4be, parent-reviewed diff + gates re-run): spawnServer wraps spawn+handshake in try/catch -> killServer() + enterDegraded() on the FIRST-spawn path (mirroring the respawn catch).
+- Parent verification on 73bbe88 tip: unit battery 63/63, lint 0, tsc clean, format clean.
+- Residual: none - the orphan path cannot recur.

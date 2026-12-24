@@ -1,11 +1,11 @@
 ---
 # sonic-pi-6wl2
 title: 'P1 lsp-aux #3: `src/lsp/shared-client.ts:64` — Once settled as ''ready'', a later respawn-exhausted crash (client.ts:283'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-24T01:01:07Z
+updated_at: 2026-12-24T01:24:45Z
 parent: sonic-pi-on6u
 ---
 
@@ -27,3 +27,10 @@ Once settled as `'ready'`, a later respawn-exhausted crash (`client.ts:283-287` 
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 1h human dev
+
+## Proof of Work
+
+- RED (worker): post-ready crash left the capability status lying 'ready' (settle guard swallowed degraded transitions).
+- Fix (5b599aa, parent-reviewed + gates re-run): the guard suppresses only repeat ready/hint settles; degraded/unavailable transitions always settle through.
+- Parent verification on 73bbe88 tip: battery 63/63, lint/tsc/format clean.
+- Residual: none.
