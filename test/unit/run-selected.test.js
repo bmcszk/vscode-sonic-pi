@@ -345,6 +345,46 @@ const tests = {
 		assert.strictEqual(flashPaintCount, 1, 'Yes, once flashes the whole file once')
 		assert.strictEqual(warnings.length, 1, 'the modal was shown once')
 	},
+
+	async 'empty selection answering No, never sends no run'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = undefined
+		settings.safeMode = false
+		warningAnswer = 'No, never'
+		warnings.length = 0
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+
+		// when
+		handler(editorWithEmptySelection(TWO_BLOCKS))
+		await flush()
+
+		// then
+		assert.strictEqual(warnings.length, 1, 'the modal was shown once')
+		assert.strictEqual(addresses('/run-code').length, 0, 'No, never sends no /run-code')
+	},
+
+	async 'empty selection answering Yes, always persists the setting'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = undefined
+		settings.safeMode = false
+		warningAnswer = 'Yes, always'
+		warnings.length = 0
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+
+		// when
+		handler(editorWithEmptySelection(TWO_BLOCKS))
+		await flush()
+
+		// then
+		assert.strictEqual(warnings.length, 1, 'the modal was shown once')
+		assert.strictEqual(
+			settings.runFileWhenRunSelectedIsEmpty,
+			'always',
+			'Yes, always persists the choice',
+		)
+	},
 }
 
 async function runAll() {
