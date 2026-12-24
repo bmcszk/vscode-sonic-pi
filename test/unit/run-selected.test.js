@@ -301,6 +301,32 @@ const tests = {
 		assert.ok(runs[0].args[2].includes('live_loop :b'), 'the cell key carries the selected block')
 	},
 
+	async 'non-empty selection sends its fragment once at its document-absolute offset and flashes once'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = 'always'
+		settings.safeMode = false
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+		const lines = TWO_BLOCKS.split('\n')
+		const blockBLine = lines.indexOf('live_loop :b do')
+		const fragment = lines.slice(blockBLine).join('\n')
+
+		// when
+		handler(editorWithSelection(TWO_BLOCKS, blockBLine, lines.length - 1))
+		await flush()
+
+		// then
+		const runs = addresses('/run-code')
+		assert.strictEqual(runs.length, 1, 'the selection sends exactly one /run-code')
+		const sentLines = runs[0].args[1].split('\n')
+		assert.deepStrictEqual(
+			sentLines.slice(blockBLine),
+			fragment.split('\n'),
+			'the selected fragment rides at its document-absolute offset',
+		)
+		assert.strictEqual(flashPaintCount, 1, 'the selection flashes once')
+	},
+
 	async 'empty selection answering Yes, once runs the file once and flashes once'() {
 		// given
 		settings.runFileWhenRunSelectedIsEmpty = undefined
@@ -318,6 +344,46 @@ const tests = {
 		assert.strictEqual(runs.length, 2, 'Yes, once runs the two blocks exactly once')
 		assert.strictEqual(flashPaintCount, 1, 'Yes, once flashes the whole file once')
 		assert.strictEqual(warnings.length, 1, 'the modal was shown once')
+	},
+
+	async 'empty selection answering No, never sends no run'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = undefined
+		settings.safeMode = false
+		warningAnswer = 'No, never'
+		warnings.length = 0
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+
+		// when
+		handler(editorWithEmptySelection(TWO_BLOCKS))
+		await flush()
+
+		// then
+		assert.strictEqual(warnings.length, 1, 'the modal was shown once')
+		assert.strictEqual(addresses('/run-code').length, 0, 'No, never sends no /run-code')
+	},
+
+	async 'empty selection answering Yes, always persists the setting'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = undefined
+		settings.safeMode = false
+		warningAnswer = 'Yes, always'
+		warnings.length = 0
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+
+		// when
+		handler(editorWithEmptySelection(TWO_BLOCKS))
+		await flush()
+
+		// then
+		assert.strictEqual(warnings.length, 1, 'the modal was shown once')
+		assert.strictEqual(
+			settings.runFileWhenRunSelectedIsEmpty,
+			'always',
+			'Yes, always persists the choice',
+		)
 	},
 }
 
