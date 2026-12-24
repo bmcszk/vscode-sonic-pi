@@ -1,11 +1,11 @@
 ---
 # sonic-pi-ab9i
 title: 'P1 test-suites #4.1: No test clicks **Run** (the `vscode-sonic-pi.run` command / Run lens) on a multi-block file and a'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:40:54Z
 parent: sonic-pi-on6u
 blocked_by:
     - sonic-pi-98si
