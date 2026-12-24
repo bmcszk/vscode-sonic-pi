@@ -164,6 +164,33 @@ suite('Editor controls', () => {
 		await host.updateSetting('runReplacesSession', true)
 	})
 
+	test('Run on a two-block file stops once and prefixes safe mode on every block', async () => {
+		await host.updateSetting('safeMode', true)
+		host.writeFixture(
+			'run-two-blocks.pi',
+			'live_loop :a do\n  play :c4\n  sleep 1\nend\n\nlive_loop :b do\n  play :d4\n  sleep 1\nend\n',
+		)
+		await host.showFixture('run-two-blocks.pi')
+
+		const mark = host.mark()
+		await vscode.commands.executeCommand(RUN)
+		await host.waitForMessage('/run-code', mark, (message) => message.args[1].includes('play :d4'))
+
+		assert.strictEqual(
+			messagesBetween(mark, '/stop-all-jobs').length,
+			1,
+			'one session stop before the per-block runs',
+		)
+		const runs = messagesBetween(mark, '/run-code')
+		assert.strictEqual(runs.length, 2, 'one run per playable block')
+		for (const run of runs) {
+			assert.ok(
+				run.args[1].startsWith('use_arg_checks true'),
+				'every block payload starts with the safe-mode prefix',
+			)
+		}
+	})
+
 	// Two cells play in one joined run under workspace 'a|b' (the cell run path keys a job by
 	// the cells that own it). Muting cell A must kill only that run's job; unmuting re-runs
 	// A's original code under the same workspace without touching the rest of the session.
