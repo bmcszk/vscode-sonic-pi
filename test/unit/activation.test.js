@@ -309,6 +309,41 @@ const tests = {
 		}
 	},
 
+	async 'runCell from a keybinding on a never-played cell surfaces the error as a message, not an unhandled rejection'() {
+		const handler = handlers['vscode-sonic-pi.runCell']
+		assert.ok(handler, 'runCell command should be registered')
+		const errors = []
+		const unhandled = []
+		const onUnhandled = (reason) => unhandled.push(reason)
+		process.on('unhandledRejection', onUnhandled)
+		const originalShowErrorMessage = vscodeStub.window.showErrorMessage
+		const originalActiveTextEditor = vscodeStub.window.activeTextEditor
+		vscodeStub.window.showErrorMessage = async (message) => {
+			errors.push(message)
+			return undefined
+		}
+		vscodeStub.window.activeTextEditor = {
+			document: { uri: { toString: () => 'vscode-notebook-cell:/missing' } },
+		}
+		try {
+			// when the keybinding dispatches on a cell the controller has never played
+			await handler()
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			await new Promise((resolve) => setImmediate(resolve))
+
+			// then the rejection surfaces as a message and no unhandled rejection escapes
+			assert.ok(
+				errors.some((message) => /Can not find cell/.test(message)),
+				'the first-play hint is shown to the user',
+			)
+			assert.strictEqual(unhandled.length, 0, 'the promise must not reject unhandled')
+		} finally {
+			process.off('unhandledRejection', onUnhandled)
+			vscodeStub.window.showErrorMessage = originalShowErrorMessage
+			vscodeStub.window.activeTextEditor = originalActiveTextEditor
+		}
+	},
+
 	async 'the master volume command is gone - the mixer popover owns volume now'() {
 		// bean sonic-pi-kvbl: one volume surface. The command and its activation event must
 		// be removed together, or the activation gate rejects a declared-but-unregistered id.

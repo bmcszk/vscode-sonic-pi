@@ -131,8 +131,12 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('vscode-sonic-pi.runCell', async () => {
 			const cellUri = vscode.window.activeTextEditor?.document.uri
-			if (cellUri) {
-				void notebookController.playCellFromURI(cellUri.toString())
+			if (!cellUri) return
+			try {
+				await notebookController.playCellFromURI(cellUri.toString())
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(message)
 			}
 		}),
 	)
