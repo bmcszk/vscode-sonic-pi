@@ -1,11 +1,11 @@
 ---
 # sonic-pi-w4dm
 title: 'Bug P1: daemon stdout handler re-parses every chunk - false aborts and mid-session send-queue/cue re-arms'
-status: todo
+status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T22:19:06Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

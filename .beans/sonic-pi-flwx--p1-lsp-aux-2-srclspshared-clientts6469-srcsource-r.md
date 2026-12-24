@@ -1,11 +1,11 @@
 ---
 # sonic-pi-flwx
 title: 'P1 lsp-aux #2: `src/lsp/shared-client.ts:64,69` + `src/source-runner/extension.ts:585-590` — readyListeners.splice(0) '
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

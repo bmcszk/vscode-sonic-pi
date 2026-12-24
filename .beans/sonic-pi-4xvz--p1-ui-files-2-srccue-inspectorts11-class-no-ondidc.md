@@ -1,11 +1,11 @@
 ---
 # sonic-pi-4xvz
 title: 'P1 ui-files #2: `src/cue-inspector.ts:11` (class), no `onDidChangeTreeData` — cues are added by cueStore.add (source-r'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

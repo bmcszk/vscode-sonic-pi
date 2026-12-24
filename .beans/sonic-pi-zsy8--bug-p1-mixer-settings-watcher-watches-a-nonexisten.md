@@ -1,11 +1,11 @@
 ---
 # sonic-pi-zsy8
 title: 'Bug P1: mixer settings watcher watches a nonexistent config section - invertStereo/forceMono never sent'
-status: todo
+status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T22:19:06Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

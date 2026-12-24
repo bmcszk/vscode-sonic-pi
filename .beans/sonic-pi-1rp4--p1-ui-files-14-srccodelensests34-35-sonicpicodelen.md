@@ -1,11 +1,11 @@
 ---
 # sonic-pi-1rp4
 title: 'P1 ui-files #14: `src/codelenses.ts:34-35` — SonicPiCodeLensProvider subscribes to onDidChangeConfiguration/onDidChang'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

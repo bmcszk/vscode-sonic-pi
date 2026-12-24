@@ -1,11 +1,11 @@
 ---
 # sonic-pi-6wl2
 title: 'P1 lsp-aux #3: `src/lsp/shared-client.ts:64` — Once settled as ''ready'', a later respawn-exhausted crash (client.ts:283'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

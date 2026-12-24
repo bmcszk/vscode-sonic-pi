@@ -1,11 +1,11 @@
 ---
 # sonic-pi-l38a
 title: 'P1 ui-files #7: `src/notebook.ts:393-399` — onCancellationRequested runs this.runScript(silenceScript(...), true) whic'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-23T13:10:28Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 

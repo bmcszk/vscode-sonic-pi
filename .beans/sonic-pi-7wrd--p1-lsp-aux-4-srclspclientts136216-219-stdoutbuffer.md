@@ -1,11 +1,11 @@
 ---
 # sonic-pi-7wrd
 title: 'P1 lsp-aux #4: `src/lsp/client.ts:136,216-219` — stdoutBuffer is never reset per spawn and stdout data is not filtered'
-status: todo
+status: in-progress
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-23T13:10:27Z
+updated_at: 2026-12-24T01:01:07Z
 parent: sonic-pi-on6u
 ---
 
