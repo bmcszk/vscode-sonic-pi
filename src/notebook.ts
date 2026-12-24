@@ -120,15 +120,19 @@ const uriKeyOf = (source: vscode.NotebookCell | vscode.NotebookDocument) =>
 // generation that reported it: entries are dropped as they resolve and the whole map is cleared
 // when the server restarts.
 export class RunResolvers {
-	private pending: { resolve: () => void; cells?: string[] }[] = []
+	private pending: { resolve: () => void; cells?: string[]; cancellation?: boolean }[] = []
 	private sent = new Map<number, { resolve: () => void; cells?: string[] }>()
 
-	addPending(resolve: () => void, cells?: string[]) {
-		this.pending.push({ resolve, cells })
+	addPending(resolve: () => void, cells?: string[], cancellation = false) {
+		this.pending.push({ resolve, cells, cancellation })
 	}
 
-	// Starts arrive in dispatch order for the scripts we send, so the oldest pending run takes the id.
+	// Cancellation scripts carry no cells and own no job id, so a start skips them and the
+	// oldest real pending run takes the id.
 	startRun(num: number) {
+		while (this.pending.length > 0 && this.pending[0].cancellation) {
+			this.pending.shift()!.resolve()
+		}
 		const started = this.pending.shift()
 		if (started) this.sent.set(num, started)
 	}
@@ -456,7 +460,7 @@ export class NotebookController {
 			const resolve = () => {
 				c()
 			}
-			this.executions.addPending(resolve, cells)
+			this.executions.addPending(resolve, cells, isCancellation)
 			runScript(script, cells)
 		})
 	}
