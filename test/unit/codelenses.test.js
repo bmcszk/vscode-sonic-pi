@@ -30,6 +30,19 @@ class FireEmitter extends EventEmitter {
 	fire(value) {
 		this.emit('change', value)
 	}
+	dispose() {
+		this.removeAllListeners()
+	}
+}
+
+const workspaceEvents = {
+	configuration: new FireEmitter(),
+	textDocument: new FireEmitter(),
+}
+
+const subscribeWorkspace = (emitter) => (listener) => {
+	emitter.on('change', listener)
+	return { dispose: () => emitter.off('change', listener) }
 }
 
 const vscodeStub = {
@@ -40,8 +53,8 @@ const vscodeStub = {
 		getConfiguration: () => ({
 			get: (key, defaultValue) => (key in configuration ? configuration[key] : defaultValue),
 		}),
-		onDidChangeConfiguration: () => ({ dispose() {} }),
-		onDidChangeTextDocument: () => ({ dispose() {} }),
+		onDidChangeConfiguration: subscribeWorkspace(workspaceEvents.configuration),
+		onDidChangeTextDocument: subscribeWorkspace(workspaceEvents.textDocument),
 	},
 }
 
@@ -435,6 +448,54 @@ const tests = {
 				},
 			],
 		)
+	},
+
+	'a non-sonic-pi text-document change does not repaint the lens provider'() {
+		// given a provider subscribed to onDidChangeCodeLenses and the workspace events
+		const provider = new SonicPiCodeLensProvider()
+		let repaints = 0
+		provider.onDidChangeCodeLenses(() => repaints++)
+		try {
+			// when a document in another language changes
+			workspaceEvents.textDocument.fire({ document: { languageId: 'ruby' } })
+
+			// then no repaint is requested
+			assert.strictEqual(
+				repaints,
+				0,
+				'a ruby keystroke must not re-run provideCodeLenses for the sonic-pi provider',
+			)
+
+			// when a sonic-pi document changes
+			workspaceEvents.textDocument.fire({ document: { languageId: 'sonic-pi' } })
+
+			// then the lens repaints
+			assert.strictEqual(repaints, 1, 'a sonic-pi edit still refreshes the lenses')
+		} finally {
+			provider.dispose?.()
+		}
+	},
+
+	'disposing the provider releases its workspace subscriptions and stops repaints'() {
+		// given a provider subscribed to configuration and text-document events
+		const textBefore = workspaceEvents.textDocument.listenerCount('change')
+		const configBefore = workspaceEvents.configuration.listenerCount('change')
+		const provider = new SonicPiCodeLensProvider()
+		assert.strictEqual(workspaceEvents.textDocument.listenerCount('change'), textBefore + 1)
+		assert.strictEqual(workspaceEvents.configuration.listenerCount('change'), configBefore + 1)
+		let repaints = 0
+		provider.onDidChangeCodeLenses(() => repaints++)
+
+		// when the provider is disposed
+		assert.strictEqual(typeof provider.dispose, 'function', 'the provider exposes dispose for context.subscriptions')
+		provider.dispose()
+
+		// then its subscriptions are released and later events do not repaint
+		assert.strictEqual(workspaceEvents.textDocument.listenerCount('change'), textBefore)
+		assert.strictEqual(workspaceEvents.configuration.listenerCount('change'), configBefore)
+		workspaceEvents.textDocument.fire({ document: { languageId: 'sonic-pi' } })
+		workspaceEvents.configuration.fire()
+		assert.strictEqual(repaints, 0, 'a disposed provider must not repaint')
 	},
 }
 

@@ -9,9 +9,12 @@ export type CueTreeElement = Cue | typeof EMPTY_STATE
 
 export class CueInspector implements vscode.TreeDataProvider<CueTreeElement> {
 	private store: CueStore
+	private readonly treeDataChanged = new vscode.EventEmitter<void>()
+	readonly onDidChangeTreeData = this.treeDataChanged.event
 
 	constructor(store: CueStore) {
 		this.store = store
+		store.onChanged = () => this.treeDataChanged.fire()
 	}
 
 	getTreeItem(element: CueTreeElement): vscode.TreeItem {

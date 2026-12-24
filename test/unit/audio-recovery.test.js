@@ -94,7 +94,7 @@ function booted(main, tokenOffset) {
 	const started = main.startServer()
 	spawnedServer.stdout.emit(
 		'data',
-		Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}`),
+		Buffer.from(`3888${tokenOffset % 10} 38877 38876 38878 4560 73422429${tokenOffset % 10}\n`),
 	)
 	return started
 }
@@ -162,7 +162,7 @@ const tests = {
 		// fallback kill ends the graceful wait and only then does the fresh spawn happen.
 		await sleep(GRACEFUL_DEADLINE_MS)
 		const fresh = spawnedServer
-		fresh.stdout.emit('data', Buffer.from('38881 38878 38877 38879 4560 734224294'))
+		fresh.stdout.emit('data', Buffer.from('38881 38878 38877 38879 4560 734224294\n'))
 		await restart
 		assert.ok(killCalls.length === 1, `old daemon killed exactly once, got ${killCalls.length}`)
 		assert.notStrictEqual(fresh, first)

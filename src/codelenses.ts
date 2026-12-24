@@ -21,18 +21,29 @@ interface SonicPiBlock {
 // same registry the provider renders from.
 const muteRegistry = new MuteRegistry()
 
-export class SonicPiCodeLensProvider implements vscode.CodeLensProvider {
+export class SonicPiCodeLensProvider implements vscode.CodeLensProvider, vscode.Disposable {
 	private readonly lensesChanged = new vscode.EventEmitter<void>()
 	readonly onDidChangeCodeLenses = this.lensesChanged.event
 
 	private readonly liveRuns: () => LiveRunLookup
+	private readonly workspaceSubscriptions: vscode.Disposable[]
 
 	// liveRuns comes from the runner: the run pushes decide which block rows are stops, and a
 	// repaint must not wait on a document edit (a block starts playing with the buffer unchanged).
 	constructor(liveRuns: () => LiveRunLookup = () => emptyLiveRuns) {
 		this.liveRuns = liveRuns
-		vscode.workspace.onDidChangeConfiguration(() => this.lensesChanged.fire())
-		vscode.workspace.onDidChangeTextDocument(() => this.lensesChanged.fire())
+		this.workspaceSubscriptions = [
+			vscode.workspace.onDidChangeConfiguration(() => this.lensesChanged.fire()),
+			vscode.workspace.onDidChangeTextDocument((event) => {
+				if (event.document.languageId === LANGUAGE_ID) this.lensesChanged.fire()
+			}),
+		]
+	}
+
+	dispose(): void {
+		for (const subscription of this.workspaceSubscriptions) subscription.dispose()
+		this.workspaceSubscriptions.length = 0
+		this.lensesChanged.dispose()
 	}
 
 	// The run pushes tell the provider when the playing rows changed.

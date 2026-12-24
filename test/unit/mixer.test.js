@@ -14,6 +14,12 @@ const oscInstances = []
 
 const FakeOsc = fakeOscFor(oscInstances)
 
+const settings = {}
+const openedSettings = []
+let configListener
+let visibleEditorsListener
+let errorReply
+
 const vscodeStub = {
 	EventEmitter: class extends EventEmitter {
 		fire(value) {
@@ -30,12 +36,23 @@ const vscodeStub = {
 	window: {
 		createOutputChannel: () => ({ append() {}, appendLine() {}, show() {}, dispose() {} }),
 		createTextEditorDecorationType: () => ({}),
-		showErrorMessage: async () => undefined,
-		onDidChangeVisibleTextEditors() {},
+		showErrorMessage: async () => errorReply,
+		onDidChangeVisibleTextEditors: (listener) => {
+			visibleEditorsListener = listener
+			return { dispose() {} }
+		},
 	},
 	workspace: {
-		getConfiguration: () => ({}),
-		onDidChangeConfiguration() {},
+		getConfiguration: () => settings,
+		onDidChangeConfiguration: (listener) => {
+			configListener = listener
+			return { dispose() {} }
+		},
+	},
+	commands: {
+		executeCommand: async (command, ...args) => {
+			openedSettings.push({ command, args })
+		},
 	},
 }
 
@@ -135,6 +152,72 @@ const tests = {
 			args: [1.2, 0.8],
 		})
 		assert.deepStrictEqual(await received, { drive: 1.2, volume: 0.8 })
+	},
+	async 'a vscode-sonic-pi configuration change applies the mixer settings'() {
+		// given a window whose configuration watcher is registered
+		const main = new Main()
+		let calls = 0
+		main.updateMixerSettings = () => calls++
+
+		// when a setting in the extension's section changes
+		configListener({ affectsConfiguration: (section) => section === 'vscode-sonic-pi' })
+
+		// then the mixer settings reapply, and unrelated changes do not
+		assert.strictEqual(calls, 1, 'a vscode-sonic-pi change applies the mixer settings')
+		configListener({ affectsConfiguration: () => false })
+		assert.strictEqual(calls, 1, 'an unrelated change leaves the mixer alone')
+	},
+	async 'boot applies the stored mixer settings once'() {
+		// given stored invert-stereo and mono settings and a boot that arms the send queue
+		settings.invertStereo = true
+		settings.forceMono = true
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		const sent = []
+		main.startRubyServer = async () => {
+			main.portsInitializedResolver({ send: (message) => sent.push(message) })
+		}
+
+		// when the server boots
+		await main.startServer()
+		await flush()
+
+		// then each stored mixer setting is sent exactly once
+		const addresses = sent.map((message) => message.address)
+		assert.strictEqual(
+			addresses.filter((address) => address === '/mixer-invert-stereo').length,
+			1,
+		)
+		assert.strictEqual(
+			addresses.filter((address) => address === '/mixer-mono-mode').length,
+			1,
+		)
+		assert.strictEqual(addresses.length, 2, 'one boot applies the stored mixer settings exactly once')
+		delete settings.invertStereo
+		delete settings.forceMono
+	},
+	async 'the custom extension hint opens the vscode-sonic-pi setting'() {
+		// given launch mode custom with an empty extension so the hint offers Go to settings
+		settings.launchSonicPiServerAutomatically = 'custom'
+		settings.launchSonicPiServerCustomExtension = ''
+		errorReply = 'Go to settings'
+		openedSettings.length = 0
+		new Main()
+
+		// when an editor becomes visible
+		visibleEditorsListener([{ document: { languageId: 'sonic-pi', fileName: 'song.rb' } }])
+		await flush()
+
+		// then the settings editor opens at the contributed setting
+		assert.deepStrictEqual(openedSettings, [
+			{
+				command: 'workbench.action.openSettings',
+				args: ['vscode-sonic-pi.launchSonicPiServerCustomExtension'],
+			},
+		])
+		delete settings.launchSonicPiServerAutomatically
+		delete settings.launchSonicPiServerCustomExtension
+		errorReply = undefined
 	},
 }
 

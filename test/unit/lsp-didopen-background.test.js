@@ -155,7 +155,7 @@ const waitFor = async (predicate, label) => {
 	assert.fail('timeout waiting for ' + label)
 }
 
-const makeServerScript = () => {
+const makeServerScript = (opts = {}) => {
 	const dir = fs.mkdtempSync(path.join(tmpRoot, 'server-'))
 	const markerDir = fs.mkdtempSync(path.join(tmpRoot, 'markers-'))
 	const script = path.join(dir, 'fake-ruby-lsp-didopen.js')
@@ -164,7 +164,10 @@ const makeServerScript = () => {
 		[
 			'#!/usr/bin/env node',
 			`const MARKER_DIR = ${JSON.stringify(markerDir)}`,
+			`const CRASH_AFTER_DIDOPEN = ${opts.crashAfterDidOpen ? 'true' : 'false'}`,
 			'const FS = require("fs")',
+			'const IS_RESPAWN = FS.existsSync(`${MARKER_DIR}/spawned.flag`)',
+			'if (!IS_RESPAWN) FS.writeFileSync(`${MARKER_DIR}/spawned.flag`, "1")',
 			'const marker = (name, data) => {',
 			'  const tmp = `${MARKER_DIR}/${name}.tmp`',
 			'  FS.writeFileSync(tmp, JSON.stringify(data))',
@@ -191,7 +194,11 @@ const makeServerScript = () => {
 			'    const msg = JSON.parse(body)',
 			'    if (msg.method === "initialize") send({ id: msg.id, result: { capabilities: {} } })',
 			'    else if (msg.method === "textDocument/diagnostic") send({ id: msg.id, result: { kind: "full", items: [] } })',
-			'    else if (msg.method) marker(msg.method.replace(/\\//g, "_"), msg.params)',
+			'    if (msg.method === "textDocument/didOpen") {',
+			'      FS.appendFileSync(`${MARKER_DIR}/didOpen-pids.log`, process.pid + "\\n")',
+			'      if (CRASH_AFTER_DIDOPEN && !IS_RESPAWN) setTimeout(() => process.exit(1), 20)',
+			'    }',
+			'    if (msg.method) marker(msg.method.replace(/\\//g, "_"), msg.params)',
 			'  }',
 			'})',
 		].join('\n'),
@@ -206,6 +213,16 @@ const readMarker = (markerDir, name) => {
 	return JSON.parse(fs.readFileSync(file, 'utf8'))
 }
 
+const readDidOpenPids = (markerDir) => {
+	const file = path.join(markerDir, 'didOpen-pids.log')
+	if (!fs.existsSync(file)) return []
+	return fs
+		.readFileSync(file, 'utf8')
+		.split('\n')
+		.filter(Boolean)
+		.map((line) => parseInt(line, 10))
+}
+
 const makeDocument = (file, text) => ({
 	uri: new FakeUri(file),
 	languageId: 'sonic-pi',
@@ -213,8 +230,8 @@ const makeDocument = (file, text) => ({
 	getText: () => text,
 })
 
-const activateRunnerWithServer = () => {
-	const { script, markerDir } = makeServerScript()
+const activateRunnerWithServer = (opts = {}) => {
+	const { script, markerDir } = makeServerScript(opts)
 	const workspace = fs.mkdtempSync(path.join(tmpRoot, 'ws-'))
 	configOverrides = { rubyLspPath: script, 'rubyLsp.enabled': true }
 	vscodeStub.workspace.workspaceFolders = [{ uri: { fsPath: workspace } }]
@@ -258,6 +275,26 @@ const tests = {
 		// then: the server received didOpen for the document that was already open
 		const opened = readMarker(markerDir, 'textDocument_didOpen')
 		assert.strictEqual(opened.textDocument.text, 'sample :bd_haus\n')
+		await disposeSubscriptions(context)
+	},
+
+	async 'a respawned server receives didOpen for the open document again'() {
+		// given: an open .pi document and a server that crashes after its first didOpen
+		const { markerDir, context, workspace } = activateRunnerWithServer({
+			crashAfterDidOpen: true,
+		})
+		const document = makeDocument(path.join(workspace, 'respawn.pi'), 'play 60\n')
+		textDocuments.push(document)
+		openHandlers[0](document)
+		await waitFor(() => readDidOpenPids(markerDir).length >= 1, 'first didOpen')
+
+		// when: the server crashes and a fresh process completes the handshake
+		await waitFor(() => readDidOpenPids(markerDir).length >= 2, 'didOpen replayed after respawn')
+
+		// then: each server process received its own didOpen for the open document
+		const pids = readDidOpenPids(markerDir)
+		assert.strictEqual(pids.length, 2, 'one didOpen per server generation')
+		assert.notStrictEqual(pids[0], pids[1], 'the respawned process is a new pid')
 		await disposeSubscriptions(context)
 	},
 

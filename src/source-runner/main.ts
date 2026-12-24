@@ -266,7 +266,7 @@ export class Main {
 								if (item) {
 									void vscode.commands.executeCommand(
 										'workbench.action.openSettings',
-										'sonicpieditor.launchSonicPiServerCustomExtension',
+										'vscode-sonic-pi.launchSonicPiServerCustomExtension',
 									)
 								}
 							})
@@ -282,7 +282,7 @@ export class Main {
 		})
 
 		vscode.workspace.onDidChangeConfiguration((event) => {
-			if (event.affectsConfiguration('sonicpieditor')) {
+			if (event.affectsConfiguration('vscode-sonic-pi')) {
 				this.updateMixerSettings()
 			}
 		})
@@ -293,19 +293,23 @@ export class Main {
 		return fs.existsSync(appLayoutPath) ? appLayoutPath : rootPath + '/server/ruby/bin/daemon.rb'
 	}
 
-	checkSonicPiPath() {
-		if (!fs.existsSync(this.daemonLauncherPath)) {
-			void vscode.window
-				.showErrorMessage('The Sonic Pi root path is not properly configured.', 'Go to settings')
-				.then((item) => {
-					if (item) {
-						void vscode.commands.executeCommand(
-							'workbench.action.openSettings',
-							'vscode-sonic-pi.sonicPiRootDirectory',
-						)
-					}
-				})
-		}
+	sonicPiInstalled(): boolean {
+		return fs.existsSync(this.daemonLauncherPath)
+	}
+
+	checkSonicPiPath(): boolean {
+		if (this.sonicPiInstalled()) return true
+		void vscode.window
+			.showErrorMessage('The Sonic Pi root path is not properly configured.', 'Go to settings')
+			.then((item) => {
+				if (item) {
+					void vscode.commands.executeCommand(
+						'workbench.action.openSettings',
+						'vscode-sonic-pi.sonicPiRootDirectory',
+					)
+				}
+			})
+		return false
 	}
 
 	sonicPiHomePath() {
@@ -343,6 +347,7 @@ export class Main {
 			this.startKeepAlive()
 		}
 		this.setupOscReceiver()
+		this.updateMixerSettings()
 		this.maybeFireRunning(this.probedReplyPort)
 		// Read once, then dropped: the next adoption probes on a fresh port.
 		this.probedReplyPort = undefined
@@ -529,6 +534,7 @@ export class Main {
 		const args: string[] = [this.daemonLauncherPath] // No need for launch args on the new daemon script
 		// Settled once the boot promise resolves/rejects: a later daemon exit is life-cycle.
 		const settled = { value: false }
+		let pending = ''
 		return new Promise<void>((resolve, reject) => {
 			// detached + unref: the daemon outlives reloads; a re-activating host adopts it.
 			const ruby_server = child_process.spawn(this.rubyPath, args, {
@@ -540,24 +546,33 @@ export class Main {
 			wireBootFailure(ruby_server, (line) => this.logOutput.appendLine(line), reject, settled)
 			ruby_server.stdout.on('data', (data: Buffer) => {
 				this.logOutput.appendLine(`Daemon Out: ${data}`)
-				const ports = parseDaemonStdout(data.toString())
-				if (!ports) {
-					this.logOutput.appendLine('Daemon did not report a numeric token, aborting server start')
+				if (settled.value) return
+				pending += data.toString()
+				const lines = pending.split('\n')
+				pending = lines.pop() ?? ''
+				for (const line of lines) {
+					const ports = parseDaemonStdout(line)
+					if (!ports) {
+						this.logOutput.appendLine(
+							'Daemon did not report a numeric token, aborting server start',
+						)
+						settled.value = true
+						reject(new Error('Unrecognized daemon stdout line: ' + line))
+						return
+					}
+
+					this.daemonPort = ports.daemonPort
+					this.guiListenToServerPort = ports.guiListenToServerPort
+					const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
+					this.serverOscCuesPort = cuesPort
+					this.guiUuid = ports.token
+					this.armSendQueue(ports.serverSendToGuiPort)
+					this.replaceCueBenchSender(cuesPort)
+
 					settled.value = true
-					reject(new Error('Unrecognized daemon stdout line: ' + data))
+					resolve() // Assume stuff is ok instantly....
 					return
 				}
-
-				this.daemonPort = ports.daemonPort
-				this.guiListenToServerPort = ports.guiListenToServerPort
-				const cuesPort = resolveOscCuesPort(this.config.oscCuesPortOverride(), ports.oscCuesPort)
-				this.serverOscCuesPort = cuesPort
-				this.guiUuid = ports.token
-				this.armSendQueue(ports.serverSendToGuiPort)
-				this.replaceCueBenchSender(cuesPort)
-
-				settled.value = true
-				resolve() // Assume stuff is ok instantly....
 			})
 
 			ruby_server.stderr.on('data', (data: Buffer) => {

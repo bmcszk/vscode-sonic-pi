@@ -399,6 +399,23 @@ const tests = {
 		)
 	},
 
+	'a queued real run behind a cancellation keeps its own job id'() {
+		// given a cancellation resolver queued ahead of a real run
+		const resolvers = new RunResolvers()
+		const resolutions = { cancelled: 0, real: 0 }
+		resolvers.addPending(() => resolutions.cancelled++, [], true)
+		resolvers.addPending(() => resolutions.real++, ['real-cell'])
+
+		// when the daemon starts the real run's job
+		resolvers.startRun(5)
+		const sent = resolvers.sentFor(5)
+		resolvers.endRun(5)
+
+		// then the real run keeps job 5 and the cancellation does not steal its resolution
+		assert.deepStrictEqual(sent.cells, ['real-cell'], 'job 5 belongs to the real run')
+		assert.strictEqual(resolutions.real, 1, 'ending job 5 resolves the real run')
+	},
+
 	async 'server restart clears pending and sent resolvers'() {
 		const { main, handler } = openController()
 		const doneCell = makeCell('done-cell')

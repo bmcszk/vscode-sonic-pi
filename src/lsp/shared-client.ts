@@ -23,6 +23,7 @@ let capability: LspCapability = 'starting'
 let started = false
 let hintShown = false
 let settledClient: LspClient | undefined
+let settledReadySpawn: number | undefined
 let outputChannel: vscode.OutputChannel | undefined
 const readyListeners: Array<(client: LspClient) => void> = []
 
@@ -61,12 +62,16 @@ const classifyCapability = (client: LspClient): LspCapability => {
 
 const settleCapability = (client: LspClient): void => {
 	const next = classifyCapability(client)
-	if (next === 'starting' || settledClient === client) return
-	settledClient = client
+	if (next === 'starting') return
+	if (next === 'ready') {
+		if (settledClient === client && settledReadySpawn === client.spawnCount) return
+		settledClient = client
+		settledReadySpawn = client.spawnCount
+	}
 	logTransition(next)
 	if (next === 'unavailable:no-binary') showUnavailableHint(NO_BINARY_HINT)
 	else if (next === 'unavailable:no-bundler') showUnavailableHint(NO_BUNDLER_HINT)
-	else if (next === 'ready') for (const listener of readyListeners.splice(0)) listener(client)
+	else if (next === 'ready') for (const listener of readyListeners) listener(client)
 }
 
 const bootSharedClient = (context: vscode.ExtensionContext, client: LspClient): void => {
@@ -125,5 +130,6 @@ export const resetSharedLspClientForTesting = (): void => {
 	hintShown = false
 	capability = 'starting'
 	settledClient = undefined
+	settledReadySpawn = undefined
 	readyListeners.length = 0
 }

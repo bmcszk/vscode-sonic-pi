@@ -83,7 +83,7 @@ const { Main } = require('../../out/source-runner/main.js')
 function daemonReports(line) {
 	const main = new Main()
 	const starting = main.startRubyServer()
-	spawnedServer.stdout.emit('data', Buffer.from(line))
+	spawnedServer.stdout.emit('data', Buffer.from(line + '\n'))
 	return { main, starting }
 }
 
@@ -130,12 +130,12 @@ const tests = {
 		// The attach probe is async by design (the liveness gate): let it refuse before the
 		// managed boot's stdout is fed.
 		await new Promise((resolve) => setImmediate(resolve))
-		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1'))
+		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1\n'))
 		await started
 
 		const restarting = main.restartServer()
 		await new Promise((resolve) => setTimeout(resolve, GRACEFUL_DEADLINE_MS))
-		spawnedServer.stdout.emit('data', Buffer.from('39990 39997 39996 39998 4560 2'))
+		spawnedServer.stdout.emit('data', Buffer.from('39990 39997 39996 39998 4560 2\n'))
 		await restarting
 
 		assert.ok(
@@ -154,19 +154,23 @@ const tests = {
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		const started = main.startServer()
-		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1'))
+		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1\n'))
 		await started
 
 		const restarting = main.restartServer()
 		await new Promise((resolve) => setTimeout(resolve, GRACEFUL_DEADLINE_MS))
-		spawnedServer.stdout.emit('data', Buffer.from('39990 39997 39996 39998 4560 2'))
+		spawnedServer.stdout.emit('data', Buffer.from('39990 39997 39996 39998 4560 2\n'))
 		await restarting
 
 		main.requestVersion()
 		await Promise.resolve()
 		const fresh = oscSenders.filter((sender) => sender.port === 39996).pop()
 		assert.ok(fresh, 'the restarted daemon gets its own sender')
-		assert.strictEqual(fresh.sent[0].address, '/version', 'the send goes to the fresh generation')
+		assert.strictEqual(
+			fresh.sent.filter((message) => message.address === '/version').length,
+			1,
+			'the send goes to the fresh generation',
+		)
 		assert.strictEqual(
 			oscSenders.filter((sender) => sender.port === 38876).length,
 			1,
@@ -181,7 +185,7 @@ const tests = {
 		const main = new Main()
 		main.spiderServerScanner = () => undefined
 		const started = main.startServer()
-		spawnedServer.stdout.emit('data', Buffer.from('1 2 3 4 5 not-a-number'))
+		spawnedServer.stdout.emit('data', Buffer.from('1 2 3 4 5 not-a-number\n'))
 		await started
 
 		assert.strictEqual(main.guiUuid, -1, 'token must stay unset')
@@ -191,6 +195,65 @@ const tests = {
 			'raw daemon line must be logged',
 		)
 		assert.strictEqual(errorsShown.length, 1, 'the abort must be surfaced')
+	},
+
+	async 'ignores daemon stdout after the boot line settled'() {
+		// given a boot whose ports line resolved the start
+		loggedLines.length = 0
+		errorsShown.length = 0
+		oscSenders.length = 0
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		let arms = 0
+		const arm = main.armSendQueue.bind(main)
+		main.armSendQueue = (port) => {
+			arms++
+			arm(port)
+		}
+		const started = main.startServer()
+		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 1411627710\n'))
+		await started
+		const bootedDaemonPort = main.daemonPort
+		const bootedUuid = main.guiUuid
+
+		// when later stdout chunks carry garbage and another numeric line
+		spawnedServer.stdout.emit('data', Buffer.from('not a numeric token\n'))
+		spawnedServer.stdout.emit('data', Buffer.from('49990 49997 49996 49998 4560 -42\n'))
+
+		// then the boot values stay, the queue arms once and no false abort is logged
+		assert.strictEqual(main.daemonPort, bootedDaemonPort, 'daemon port must stay on the boot value')
+		assert.strictEqual(main.guiUuid, bootedUuid, 'token must stay on the boot value')
+		assert.strictEqual(arms, 1, 'the send queue must be armed exactly once')
+		assert.ok(
+			!loggedLines.some((line) => line.includes('aborting server start')),
+			'later garbage must not log a false abort',
+		)
+	},
+
+	async 'buffers a daemon line split across stdout chunks'() {
+		// given a boot whose ports line arrives in two chunks
+		loggedLines.length = 0
+		errorsShown.length = 0
+		oscSenders.length = 0
+		const main = new Main()
+		main.spiderServerScanner = () => undefined
+		let arms = 0
+		const arm = main.armSendQueue.bind(main)
+		main.armSendQueue = (port) => {
+			arms++
+			arm(port)
+		}
+
+		// when the chunks arrive with the token split across them
+		const started = main.startServer()
+		spawnedServer.stdout.emit('data', Buffer.from('38880 38877 38876 38878 4560 14116277'))
+		spawnedServer.stdout.emit('data', Buffer.from('10\n'))
+		await started
+
+		// then the joined line supplies the whole token and arms the queue once
+		assert.strictEqual(main.daemonPort, 38880)
+		assert.strictEqual(main.guiUuid, 1411627710, 'the split token must be reassembled')
+		assert.strictEqual(arms, 1, 'the queue arms once for the joined line')
 	},
 }
 
