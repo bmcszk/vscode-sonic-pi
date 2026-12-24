@@ -330,6 +330,8 @@ export const onLinkPeers = (listener: (peers: number) => void) => {
 }
 export const setLinkBpm = (bpm: number) => main.setLinkBpm(bpm)
 
+export const checkSonicPiInstall = () => main.checkSonicPiPath()
+
 export const startServer = () => main.startServer()
 export const sendTestCue = (address: string, args: string[]) => main.sendTestCue(address, args)
 

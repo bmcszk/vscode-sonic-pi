@@ -72,12 +72,31 @@ const test = async () => {
 		assert.strictEqual(list[499].id, 6, 'oldest kept is id 6; ids 1-5 evicted')
 	}
 
-	// clear empties the buffer
+	// clear empties the buffer and notifies the view
 	{
 		const store = new CueStore()
 		store.add(cue(1, 1, '/a', ''))
 		store.clear()
 		assert.strictEqual(store.list().length, 0)
+	}
+
+	// every mutation notifies the view through onChanged
+	{
+		// given a store with a change callback
+		const store = new CueStore()
+		let changes = 0
+		store.onChanged = () => changes++
+
+		// when each observable store operation runs
+		store.add(cue(1, 1, '/a', ''))
+		store.setFilter('a')
+		store.setFilter(undefined)
+		store.pause()
+		store.resume()
+		store.clear()
+
+		// then each one fires the callback
+		assert.strictEqual(changes, 6, 'add, filter, pause, resume and clear each notify')
 	}
 
 	console.log('cue-store tests passed')

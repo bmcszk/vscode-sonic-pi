@@ -293,19 +293,23 @@ export class Main {
 		return fs.existsSync(appLayoutPath) ? appLayoutPath : rootPath + '/server/ruby/bin/daemon.rb'
 	}
 
-	checkSonicPiPath() {
-		if (!fs.existsSync(this.daemonLauncherPath)) {
-			void vscode.window
-				.showErrorMessage('The Sonic Pi root path is not properly configured.', 'Go to settings')
-				.then((item) => {
-					if (item) {
-						void vscode.commands.executeCommand(
-							'workbench.action.openSettings',
-							'vscode-sonic-pi.sonicPiRootDirectory',
-						)
-					}
-				})
-		}
+	sonicPiInstalled(): boolean {
+		return fs.existsSync(this.daemonLauncherPath)
+	}
+
+	checkSonicPiPath(): boolean {
+		if (this.sonicPiInstalled()) return true
+		void vscode.window
+			.showErrorMessage('The Sonic Pi root path is not properly configured.', 'Go to settings')
+			.then((item) => {
+				if (item) {
+					void vscode.commands.executeCommand(
+						'workbench.action.openSettings',
+						'vscode-sonic-pi.sonicPiRootDirectory',
+					)
+				}
+			})
+		return false
 	}
 
 	sonicPiHomePath() {

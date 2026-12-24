@@ -256,6 +256,94 @@ const tests = {
 		assert.deepStrictEqual(sent, [], 'the gate sends no /run-code')
 	},
 
+	async 'checkInstall sets the context key from the runner install probe and only claims all good when installed'() {
+		const runner = require('../../out/source-runner/extension.js')
+		const main = runner.getMainForTest()
+		const handler = handlers['vscode-sonic-pi.checkInstall']
+		assert.ok(handler, 'checkInstall command should be registered')
+		const contexts = []
+		const errors = []
+		const originalExecuteCommand = vscodeStub.commands.executeCommand
+		const originalShowErrorMessage = vscodeStub.window.showErrorMessage
+		const originalLauncher = main.daemonLauncherPath
+		vscodeStub.commands.executeCommand = async (command, ...args) => {
+			if (command === 'setContext') contexts.push(args)
+		}
+		vscodeStub.window.showErrorMessage = async (message) => {
+			errors.push(message)
+			return undefined
+		}
+		try {
+			// given the runner root check reports a missing install
+			main.daemonLauncherPath = '/nonexistent-sonic-pi-root/daemon.rb'
+			infoMessages.length = 0
+			await handler()
+
+			// then the context key is false, no All Good is claimed, and the user is told why
+			assert.deepStrictEqual(
+				contexts.at(-1),
+				['sonicPiInstalled', false],
+				'the context key must follow the probe result',
+			)
+			assert.ok(
+				!infoMessages.includes('All Good!'),
+				'a missing install must not report All Good!',
+			)
+			assert.ok(
+				errors.some((message) => /root path/.test(message)),
+				'the missing root is reported to the user',
+			)
+
+			// given the runner root check finds the install
+			main.daemonLauncherPath = require.resolve('../../package.json')
+			infoMessages.length = 0
+			await handler()
+
+			// then the context key flips true and the all-good message shows
+			assert.deepStrictEqual(contexts.at(-1), ['sonicPiInstalled', true])
+			assert.ok(infoMessages.includes('All Good!'))
+		} finally {
+			vscodeStub.commands.executeCommand = originalExecuteCommand
+			vscodeStub.window.showErrorMessage = originalShowErrorMessage
+			main.daemonLauncherPath = originalLauncher
+		}
+	},
+
+	async 'runCell from a keybinding on a never-played cell surfaces the error as a message, not an unhandled rejection'() {
+		const handler = handlers['vscode-sonic-pi.runCell']
+		assert.ok(handler, 'runCell command should be registered')
+		const errors = []
+		const unhandled = []
+		const onUnhandled = (reason) => unhandled.push(reason)
+		process.on('unhandledRejection', onUnhandled)
+		const originalShowErrorMessage = vscodeStub.window.showErrorMessage
+		const originalActiveTextEditor = vscodeStub.window.activeTextEditor
+		vscodeStub.window.showErrorMessage = async (message) => {
+			errors.push(message)
+			return undefined
+		}
+		vscodeStub.window.activeTextEditor = {
+			document: { uri: { toString: () => 'vscode-notebook-cell:/missing' } },
+		}
+		try {
+			// when the keybinding dispatches on a cell the controller has never played
+			await handler()
+			await new Promise((resolve) => setTimeout(resolve, 0))
+			await new Promise((resolve) => setImmediate(resolve))
+
+			// then the rejection surfaces as a message and no unhandled rejection escapes
+			assert.ok(
+				errors.some((message) => /Can not find cell/.test(message)),
+				'the first-play hint is shown to the user',
+			)
+			assert.strictEqual(unhandled.length, 0, 'the promise must not reject unhandled')
+		} finally {
+			process.off('unhandledRejection', onUnhandled)
+			vscodeStub.window.showErrorMessage = originalShowErrorMessage
+			vscodeStub.window.activeTextEditor = originalActiveTextEditor
+		}
+	},
+
 	async 'the master volume command is gone - the mixer popover owns volume now'() {
 		// bean sonic-pi-kvbl: one volume surface. The command and its activation event must
 		// be removed together, or the activation gate rejects a declared-but-unregistered id.

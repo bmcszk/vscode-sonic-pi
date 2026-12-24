@@ -24,18 +24,22 @@ import {
 	serverIsRunning,
 	openInitFile,
 	previewEntry,
+	checkSonicPiInstall,
 } from './source-runner/extension'
 import type { DocsEntry } from './docs-browser'
 import { SonicPiCodeLensProvider, STOP_CELL_COMMAND } from './codelenses'
 
 const selector = { language: 'sonic-pi' }
 
-// One-shot informational and navigation commands: no runner or notebook state involved.
+// One-shot informational and navigation commands.
 const registerStaticCommands = (context: vscode.ExtensionContext) => {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('vscode-sonic-pi.checkInstall', () => {
-			void vscode.commands.executeCommand('setContext', 'sonicPiInstalled', true)
-			void vscode.window.showInformationMessage('All Good!')
+			const installed = checkSonicPiInstall()
+			void vscode.commands.executeCommand('setContext', 'sonicPiInstalled', installed)
+			if (installed) {
+				void vscode.window.showInformationMessage('All Good!')
+			}
 		}),
 		vscode.commands.registerCommand('vscode-sonic-pi.openExamples', () => {
 			void vscode.commands.executeCommand(
@@ -127,8 +131,12 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('vscode-sonic-pi.runCell', async () => {
 			const cellUri = vscode.window.activeTextEditor?.document.uri
-			if (cellUri) {
-				void notebookController.playCellFromURI(cellUri.toString())
+			if (!cellUri) return
+			try {
+				await notebookController.playCellFromURI(cellUri.toString())
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				void vscode.window.showErrorMessage(message)
 			}
 		}),
 	)
@@ -168,6 +176,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// activation gate (see the mixer guard in the runner's activate).
 	const codeLensProvider = new SonicPiCodeLensProvider(liveRunsForTest)
 	context.subscriptions.push(
+		codeLensProvider,
 		onRunStarted(() => codeLensProvider.lensesChangedByRuns()),
 		onRunEnded(() => codeLensProvider.lensesChangedByRuns()),
 		// The playing block's stop carries the job id its lens saw start, so the click kills

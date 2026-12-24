@@ -5,6 +5,19 @@ const assert = require('assert')
 const Module = require('module')
 const { EventEmitter } = require('events')
 
+class VscodeEventEmitter extends EventEmitter {
+	event = (listener) => {
+		this.on('changed', listener)
+		return { dispose: () => this.off('changed', listener) }
+	}
+	fire(value) {
+		this.emit('changed', value)
+	}
+	dispose() {
+		this.removeAllListeners()
+	}
+}
+
 const vscodeCalls = {
 	treeViews: [],
 	commands: [],
@@ -15,7 +28,7 @@ const vscodeCalls = {
 }
 
 const vscodeStub = {
-	EventEmitter,
+	EventEmitter: VscodeEventEmitter,
 	TreeItem: class TreeItem {
 		constructor(label, collapsibleState) {
 			this.label = label
@@ -327,6 +340,41 @@ const runTests = async () => {
 		inspector.setPaused(true)
 		const children = inspector.getChildren()
 		assert.strictEqual(children.length, 0, 'paused with no cues shows nothing')
+	})
+
+	// Test 12: adding a cue fires the tree change event so the view repaints
+	assertTest('adding a cue fires onDidChangeTreeData so the view repaints', () => {
+		// given an inspector and a listener on the tree data change event
+		const store = new CueStore()
+		const inspector = new CueInspector(store)
+		let changes = 0
+		inspector.onDidChangeTreeData(() => changes++)
+
+		// when a cue arrives in the store
+		store.add({ time: 1000, id: 1, address: '/a', args: '' })
+
+		// then the view is told to repaint
+		assert.strictEqual(changes, 1, 'adding a cue must fire the tree data change event')
+	})
+
+	// Test 13: filter, pause, resume and clear each fire the change event
+	assertTest('filter, pause, resume and clear fire onDidChangeTreeData', () => {
+		// given an inspector with a listener on the tree data change event
+		const store = new CueStore()
+		store.add({ time: 1000, id: 1, address: '/a', args: '' })
+		const inspector = new CueInspector(store)
+		let changes = 0
+		inspector.onDidChangeTreeData(() => changes++)
+
+		// when each view operation runs
+		inspector.setFilter('a')
+		inspector.setFilter(undefined)
+		inspector.setPaused(true)
+		inspector.setPaused(false)
+		inspector.clear()
+
+		// then each operation repaints
+		assert.strictEqual(changes, 5, 'filter, pause, resume and clear must each repaint')
 	})
 
 	console.log(
