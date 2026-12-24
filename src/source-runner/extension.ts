@@ -35,7 +35,7 @@ import { Config } from './config'
 import { computeBeautifyEdit } from '../beautify'
 import { FlashPaint, flashPaintFor, notebookFlashMap } from '../cell-flash-map'
 import { FlashDocks } from '../flash-docks'
-import { cellKeyFor, cellBlocksOf } from '../codelenses'
+import { cellKeyFor } from '../codelenses'
 import { PlayingLineHighlighter } from '../playing-lines'
 import { SonicPiStatusBar } from '../statusbar'
 import { LspDiagnosticsController, NullLspClient } from '../lsp/diagnostics'
@@ -377,22 +377,11 @@ const clearPlaying = () => {
 
 // A file run reports the lines of that file, so a notebook's joined-script offsets stop applying.
 // The front document is docked with it: that is the document its flashes must paint.
-const runFileCode = (code: string) => {
+const runFileCode = (code: string, offset = 0) => {
 	notebookFlashMap.clear()
 	flashDocks.dockFileRun()
-
-	// Split whole-file run into per-playable-block runs so each live_loop gets its own job.
-	// Each block runs with its own cell key as workspace, enabling per-block mute/stop.
-	const blocks = cellBlocksOf(code)
-	if (blocks.length === 0) {
-		return // no playable blocks
-	}
-	for (const block of blocks) {
-		const cellKey = cellKeyFor(block.line, block.text)
-		// Pad with comment lines so the daemon reports file-absolute line numbers for this block
-		const paddedCode = '#\n'.repeat(block.line) + block.text
-		main.runCode(paddedCode, 0, [cellKey])
-	}
+	const cells = offset > 0 ? [cellKeyFor(offset, code)] : []
+	main.runCode(code, offset, cells)
 }
 
 export function activate(context: vscode.ExtensionContext) {
@@ -909,7 +898,7 @@ const registerRunSelectedCommand = (context: vscode.ExtensionContext) => {
 				}
 			}
 			main.flashCode(textEditor, false)
-			runFileCode(code)
+			runFileCode(code, textEditor.selection.start.line)
 		}),
 	)
 }
