@@ -266,7 +266,7 @@ export class Main {
 								if (item) {
 									void vscode.commands.executeCommand(
 										'workbench.action.openSettings',
-										'sonicpieditor.launchSonicPiServerCustomExtension',
+										'vscode-sonic-pi.launchSonicPiServerCustomExtension',
 									)
 								}
 							})
@@ -282,7 +282,7 @@ export class Main {
 		})
 
 		vscode.workspace.onDidChangeConfiguration((event) => {
-			if (event.affectsConfiguration('sonicpieditor')) {
+			if (event.affectsConfiguration('vscode-sonic-pi')) {
 				this.updateMixerSettings()
 			}
 		})
@@ -343,6 +343,7 @@ export class Main {
 			this.startKeepAlive()
 		}
 		this.setupOscReceiver()
+		this.updateMixerSettings()
 		this.maybeFireRunning(this.probedReplyPort)
 		// Read once, then dropped: the next adoption probes on a fresh port.
 		this.probedReplyPort = undefined
