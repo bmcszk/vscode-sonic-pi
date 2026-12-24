@@ -1,10 +1,11 @@
 ---
 # sonic-pi-mbx9
 title: 'MEDIUM src-runner #26: src/source-runner/extension.ts:600, 966; src/source-runner/main.ts:246-289, 481-484 — Evidence:'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:52Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `export function deactivate() {}` while Main owns a `setInterval` keep
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

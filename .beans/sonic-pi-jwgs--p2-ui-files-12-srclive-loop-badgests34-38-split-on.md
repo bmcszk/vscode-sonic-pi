@@ -1,10 +1,11 @@
 ---
 # sonic-pi-jwgs
 title: 'P2 ui-files #12: `src/live-loop-badges.ts:34-38` — split on ''\n'' while codelenses.ts blocks split on /\r?\n/; a CRLF d'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-24T02:28:56Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ split on `'\n'` while `codelenses.ts` blocks split on `/\r?\n/`; a CRLF document
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

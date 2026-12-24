@@ -1,10 +1,11 @@
 ---
 # sonic-pi-5unv
 title: 'LOW src-runner #45: src/source-runner/run-on-save.ts:13-35 — Evidence: documentCanAutoRunOnSave and runDocumentWholeFi'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `documentCanAutoRunOnSave` and `runDocumentWholeFileOnSave` each exist
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

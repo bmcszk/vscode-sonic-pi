@@ -1,10 +1,11 @@
 ---
 # sonic-pi-hopl
 title: 'P2 lsp-aux #5: `src/lsp/client.ts:312-320` — If ''exit'' already fired before dispose() runs (the ''close'' that clears th'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:12Z
-updated_at: 2026-12-21T22:31:12Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ If `'exit'` already fired before `dispose()` runs (the `'close'` that clears `th
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

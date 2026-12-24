@@ -1,10 +1,11 @@
 ---
 # sonic-pi-dlvp
 title: 'LOW src-runner #44: src/source-runner/main.ts:59-67, 219-229, 431-433 — Evidence: samplePath, spUserTmpPath, serverErr'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `samplePath`, `spUserTmpPath`, `serverErrorLogPath`, `serverOutputLogP
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

@@ -1,10 +1,11 @@
 ---
 # sonic-pi-kpga
 title: 'P2 test-suites #1.5: `loop-mute.test.js:188-201` "nothing playing" is a boolean the test sets itself. — Evidence: main'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -27,3 +28,5 @@ Fix: install a real `Main` via `runner.setMainForTest(main)` (exists at `extensi
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

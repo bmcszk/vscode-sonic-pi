@@ -1,10 +1,11 @@
 ---
 # sonic-pi-e2j8
 title: 'LOW src-runner #35: src/source-runner/extension.ts:23-29 — Evidence: // Important!! Note that for now, the code is sen'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `// Important!! Note that for now, the code is sent as "workspace_nine
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

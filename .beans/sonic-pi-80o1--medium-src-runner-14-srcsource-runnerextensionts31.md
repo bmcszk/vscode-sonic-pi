@@ -1,10 +1,11 @@
 ---
 # sonic-pi-80o1
 title: 'MEDIUM src-runner #14: src/source-runner/extension.ts:313 — Evidence: main.runCode(entry.code, 0, entry.cells, { repla'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:08Z
-updated_at: 2026-12-21T22:31:08Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `main.runCode(entry.code, 0, entry.cells, { replaceSession: false })` 
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

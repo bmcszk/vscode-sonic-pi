@@ -1,10 +1,11 @@
 ---
 # sonic-pi-inkt
 title: 'P2 test-suites #2.1: `notebook.test.js:124-236` `FakeMain` replaces a runnable `Main` for the whole suite (15 tests). '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -25,3 +26,5 @@ Fix: replace `FakeMain` with the `run-selected` capture pattern and assert on `/
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

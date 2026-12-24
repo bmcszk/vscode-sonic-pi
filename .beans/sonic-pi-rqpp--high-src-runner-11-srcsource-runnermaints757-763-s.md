@@ -1,10 +1,11 @@
 ---
 # sonic-pi-rqpp
 title: 'HIGH src-runner #11: src/source-runner/main.ts:757-763; src/source-runner/osc-handlers.ts:163-164; src/source-runner/r'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:08Z
-updated_at: 2026-12-21T22:31:08Z
+updated_at: 2026-12-24T02:28:49Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `this.pendingRunCells = blocks.map((block) => block.cellKey)` while ea
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

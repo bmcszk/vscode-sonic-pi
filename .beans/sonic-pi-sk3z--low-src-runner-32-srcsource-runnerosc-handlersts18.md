@@ -1,10 +1,11 @@
 ---
 # sonic-pi-sk3z
 title: 'LOW src-runner #32: src/source-runner/osc-handlers.ts:185-191 — Evidence: host.cuesOutput.appendLine(message.args[2] +'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:49Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `host.cuesOutput.appendLine(message.args[2] + ': ' + message.args[3])`
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

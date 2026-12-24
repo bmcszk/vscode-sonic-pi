@@ -1,10 +1,11 @@
 ---
 # sonic-pi-nmqh
 title: 'HIGH src-runner #7: src/source-runner/main.ts:642, 662; src/source-runner/osc-handlers.ts:256 — Evidence: this.shutdow'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:07Z
-updated_at: 2026-12-21T22:31:07Z
+updated_at: 2026-12-24T02:28:49Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `this.shutdownReported = false` is set only inside `shutdownManagedDae
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

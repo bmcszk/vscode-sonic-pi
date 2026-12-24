@@ -1,10 +1,11 @@
 ---
 # sonic-pi-g2x8
 title: 'HIGH src-runner #8: src/source-runner/main.ts:604, 620, 646, 695-699 — Evidence: reportDaemonRetired() is called insid'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:07Z
-updated_at: 2026-12-21T22:31:07Z
+updated_at: 2026-12-24T02:28:49Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `reportDaemonRetired()` is called inside `shutdownManagedDaemon` and a
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

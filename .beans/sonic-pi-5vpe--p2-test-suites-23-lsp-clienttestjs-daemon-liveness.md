@@ -1,10 +1,11 @@
 ---
 # sonic-pi-5vpe
 title: 'P2 test-suites #2.3: `lsp-client.test.js`, `daemon-liveness.test.js`, `receiver-recovery.test.js`, `per-run-stop.test.'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -25,3 +26,5 @@ Fix: comment-only pass; in `per-run-stop.test.js:61-70` the first `runCode` is `
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

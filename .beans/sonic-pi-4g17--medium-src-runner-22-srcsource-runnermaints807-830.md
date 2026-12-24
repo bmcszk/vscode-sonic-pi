@@ -1,10 +1,11 @@
 ---
 # sonic-pi-4g17
 title: 'MEDIUM src-runner #22: src/source-runner/main.ts:807-830 — Evidence: this.pendingBeautify = { bufferId, resolve } over'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:52Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `this.pendingBeautify = { bufferId, resolve }` overwrites any in-fligh
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

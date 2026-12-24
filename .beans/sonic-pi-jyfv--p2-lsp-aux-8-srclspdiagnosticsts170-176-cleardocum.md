@@ -1,10 +1,11 @@
 ---
 # sonic-pi-jyfv
 title: 'P2 lsp-aux #8: `src/lsp/diagnostics.ts:170-176` — clearDocument never sends textDocument/didClose, so the server keeps'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ parent: sonic-pi-p1fk
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

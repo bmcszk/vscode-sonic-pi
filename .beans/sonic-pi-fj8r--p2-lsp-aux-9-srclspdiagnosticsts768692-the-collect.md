@@ -1,10 +1,11 @@
 ---
 # sonic-pi-fj8r
 title: 'P2 lsp-aux #9: `src/lsp/diagnostics.ts:76,86,92` — The collection is created in the constructor but only disposed via '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ The collection is created in the constructor but only disposed via a subscriptio
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

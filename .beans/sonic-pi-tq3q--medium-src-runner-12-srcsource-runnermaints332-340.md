@@ -1,10 +1,11 @@
 ---
 # sonic-pi-tq3q
 title: 'MEDIUM src-runner #12: src/source-runner/main.ts:332-340, 539 — Evidence: this.daemonProcess = ruby_server is set befo'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:08Z
-updated_at: 2026-12-21T22:31:08Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `this.daemonProcess = ruby_server` is set before boot validation and t
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

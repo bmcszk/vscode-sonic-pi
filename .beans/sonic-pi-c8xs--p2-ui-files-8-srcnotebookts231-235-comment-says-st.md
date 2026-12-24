@@ -1,10 +1,11 @@
 ---
 # sonic-pi-c8xs
 title: 'P2 ui-files #8: `src/notebook.ts:231-235` — comment says "stopping one cell stops the whole session''s jobs", but the h'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-24T02:28:57Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ comment says "stopping one cell stops the whole session's jobs", but the handler
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

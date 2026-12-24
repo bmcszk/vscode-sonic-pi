@@ -1,10 +1,11 @@
 ---
 # sonic-pi-s8v8
 title: 'P2 test-suites #1.3: `e2e/wire.js:522-561` `bpmGating` passes without the gate. — Evidence: infoMessages is computed ('
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -25,3 +26,5 @@ Fix: assert `host.ui.messages` contains one `info` whose text includes `use_bpm 
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

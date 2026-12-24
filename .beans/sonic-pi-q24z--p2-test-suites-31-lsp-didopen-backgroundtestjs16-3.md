@@ -1,10 +1,11 @@
 ---
 # sonic-pi-q24z
 title: 'P2 test-suites #3.1: `lsp-didopen-background.test.js:16-33` still carries a private `FakeOsc` after the dedupe. — Evid'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -25,3 +26,5 @@ Fix: `const FakeOsc = fakeOscFor([])`; delete the class.
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

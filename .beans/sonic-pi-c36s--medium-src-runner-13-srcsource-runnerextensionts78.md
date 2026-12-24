@@ -1,10 +1,11 @@
 ---
 # sonic-pi-c36s
 title: 'MEDIUM src-runner #13: src/source-runner/extension.ts:789-799, 863-873 — Evidence: after doc = rubyEditors[0].document'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:08Z
-updated_at: 2026-12-21T22:31:08Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: after `doc = rubyEditors[0].document`, `main.flashCode(textEditor, tru
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

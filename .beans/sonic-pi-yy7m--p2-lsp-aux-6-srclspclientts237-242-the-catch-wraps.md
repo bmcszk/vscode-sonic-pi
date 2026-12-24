@@ -1,10 +1,11 @@
 ---
 # sonic-pi-yy7m
 title: 'P2 lsp-aux #6: `src/lsp/client.ts:237-242` — The catch wraps dispatchMessage too (a resolver exception is mislabeled "'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ The catch wraps `dispatchMessage` too (a resolver exception is mislabeled "malfo
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

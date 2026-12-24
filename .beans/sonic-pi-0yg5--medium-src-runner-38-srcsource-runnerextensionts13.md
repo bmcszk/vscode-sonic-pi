@@ -1,10 +1,11 @@
 ---
 # sonic-pi-0yg5
 title: 'MEDIUM src-runner #38: src/source-runner/extension.ts:131-133; src/source-runner/run-cells.ts:1-6 — Evidence: // A fil'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:53Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `// A file run carries no workspace of its own - the daemon reports it
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev
