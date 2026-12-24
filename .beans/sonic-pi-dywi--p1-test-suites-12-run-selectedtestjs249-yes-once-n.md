@@ -1,11 +1,11 @@
 ---
 # sonic-pi-dywi
 title: 'P1 test-suites #1.2: `run-selected.test.js:249` "Yes, once" never proves the answer branch ran. — Evidence: warningAns'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-24T01:40:54Z
+updated_at: 2026-12-24T01:53:05Z
 parent: sonic-pi-on6u
 blocked_by:
     - sonic-pi-98si
@@ -30,3 +30,9 @@ Fix: add two tests — `warningAnswer = 'No, never'` → `addresses('/run-code')
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 1h human dev
+
+## Proof of Work
+
+- Effective red-first twins (worker): "No, never" sends zero /run-code (modal shown once); "Yes, always" persists the setting after dispatch (71af48a). A handler ignoring the answer fails both.
+- Parent verification: battery 63/63; the modal tests pass against the current correct handler.
+- Residual: none - the answer-branch gap is closed.

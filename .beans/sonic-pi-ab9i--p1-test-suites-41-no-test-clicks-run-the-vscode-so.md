@@ -1,11 +1,11 @@
 ---
 # sonic-pi-ab9i
 title: 'P1 test-suites #4.1: No test clicks **Run** (the `vscode-sonic-pi.run` command / Run lens) on a multi-block file and a'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-24T01:40:54Z
+updated_at: 2026-12-24T01:53:05Z
 parent: sonic-pi-on6u
 blocked_by:
     - sonic-pi-98si
@@ -30,3 +30,9 @@ Fix: in `editor-controls.integration.js` add one test: two-block fixture, `execu
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 1h human dev
+
+## Proof of Work
+
+- Coverage pin (worker, green on arrival - permitted for coverage additions): editor-controls "Run on a two-block file stops once and prefixes safe mode on every block" - two-block fixture, executeCommand(RUN), asserts 1 /stop-all-jobs, 2 /run-code, safeMode prefix on every payload (9fdc81f, stacked on the P0 fix 067ab2d).
+- Parent verification: battery 63/63; integration 44+2 passing incl. the new test.
+- Residual: the pin would have been red pre-P0 (2 stop-alls) - it documents the fixed shape.

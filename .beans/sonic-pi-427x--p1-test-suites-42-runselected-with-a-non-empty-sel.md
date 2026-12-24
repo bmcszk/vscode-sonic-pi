@@ -1,11 +1,11 @@
 ---
 # sonic-pi-427x
 title: 'P1 test-suites #4.2: `runselected` with a **non-empty** selection is untested. — Evidence: extension.ts:911-912 is the'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-24T01:40:54Z
+updated_at: 2026-12-24T01:53:05Z
 parent: sonic-pi-on6u
 blocked_by:
     - sonic-pi-98si
@@ -30,3 +30,9 @@ Fix: one test in `run-selected.test.js`: `getText(range)` returns `'play 60'` fo
 - /home/blaze/.agents/skills/ponytail/SKILL.md
 
 Estimate: 0.5h human dev
+
+## Proof of Work
+
+- Coverage pin (worker, green on arrival): run-selected "non-empty selection sends its fragment once at its document-absolute offset and flashes once" - selects block B at line 5, asserts 1 /run-code at document-absolute offset 5 and flashPaintCount === 1 (08062c6).
+- Parent verification: battery 63/63 on the P0-stacked tip.
+- Residual: pins the P0's selection behavior against regression to whole-file running.
