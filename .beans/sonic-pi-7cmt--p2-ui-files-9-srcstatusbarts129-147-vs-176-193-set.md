@@ -1,10 +1,11 @@
 ---
 # sonic-pi-7cmt
 title: 'P2 ui-files #9: `src/statusbar.ts:129-147` vs `176-193` — setLinkData and clearSessionBpm duplicate the label/tooltip/'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-24T02:28:57Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ parent: sonic-pi-p1fk
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

@@ -1,10 +1,11 @@
 ---
 # sonic-pi-gr9v
 title: 'MEDIUM src-runner #18: src/source-runner/osc-handlers.ts:82-84 — Evidence: if (error.code === ''EADDRINUSE'') onReplyPor'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:08Z
-updated_at: 2026-12-21T22:31:08Z
+updated_at: 2026-12-24T02:28:52Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `if (error.code === 'EADDRINUSE') onReplyPortTaken(host)` — receiver
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

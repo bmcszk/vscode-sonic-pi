@@ -1,10 +1,11 @@
 ---
 # sonic-pi-botf
 title: 'LOW src-runner #40: src/attach.ts:148-150 — Evidence: // Sends the daemon''s own OSC exit command through an ephemeral '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `// Sends the daemon's own OSC exit command through an ephemeral sende
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

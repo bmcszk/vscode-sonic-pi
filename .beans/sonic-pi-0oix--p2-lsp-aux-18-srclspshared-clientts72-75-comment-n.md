@@ -1,10 +1,11 @@
 ---
 # sonic-pi-0oix
 title: 'P2 lsp-aux #18: `src/lsp/shared-client.ts:72-75` — Comment narrates refactor history ("the per-registrar listeners ...'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Comment narrates refactor history ("the per-registrar listeners ... are gone") r
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

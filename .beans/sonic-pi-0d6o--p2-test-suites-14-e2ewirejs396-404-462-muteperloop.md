@@ -1,10 +1,11 @@
 ---
 # sonic-pi-0d6o
 title: 'P2 test-suites #1.4: `e2e/wire.js:396-404, 462` `mutePerLoop`''s "block A stops producing" is dead. — Evidence: preMute'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:54Z
 parent: sonic-pi-p1fk
 ---
 
@@ -25,3 +26,5 @@ Fix: after the mute, `await wire.waitFor((e) => e.direction==='push' && e.addres
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

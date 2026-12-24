@@ -1,10 +1,11 @@
 ---
 # sonic-pi-4uja
 title: 'P2 ui-files #3: `src/device-ports.ts:131` — if (deviceItems.length === 0) await notify(...) shows the empty message an'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-24T02:28:57Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ parent: sonic-pi-p1fk
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

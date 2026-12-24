@@ -1,10 +1,11 @@
 ---
 # sonic-pi-f2nz
 title: 'P2 test-suites #2.2: `statusbar.test.js` drives the popover through module-private `quickPickAction`/`inputBoxResponse'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -25,3 +26,5 @@ Fix: build the `window` stub per test (a `makeWindow(answers)` factory) so each 
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

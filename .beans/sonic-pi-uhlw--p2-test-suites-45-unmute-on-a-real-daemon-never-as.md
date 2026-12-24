@@ -1,10 +1,11 @@
 ---
 # sonic-pi-uhlw
 title: 'P2 test-suites #4.5: Unmute on a real daemon never asserts the re-run actually started under the block''s key in the `m'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:15Z
-updated_at: 2026-12-21T22:31:15Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -31,3 +32,5 @@ Fix: keep one scenario. Move the `/run/ended`-absence assertion into `mutePerLoo
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

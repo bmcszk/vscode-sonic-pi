@@ -1,10 +1,11 @@
 ---
 # sonic-pi-91j6
 title: 'P2 test-suites #2.4: `activation.test.js:190-212` restores the stub outside `finally`. — Evidence: vscodeStub.window.s'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -27,3 +28,5 @@ Fix: wrap in `try/finally` like `:231-246`.
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

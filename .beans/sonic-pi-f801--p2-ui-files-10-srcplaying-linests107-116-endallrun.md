@@ -1,10 +1,11 @@
 ---
 # sonic-pi-f801
 title: 'P2 ui-files #10: `src/playing-lines.ts:107-116` (`endAllRuns`) — clears lineDocuments but keeps non-playing ActiveLine'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-24T02:28:56Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ clears `lineDocuments` but keeps non-playing `ActiveLine` entries in `activeLine
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

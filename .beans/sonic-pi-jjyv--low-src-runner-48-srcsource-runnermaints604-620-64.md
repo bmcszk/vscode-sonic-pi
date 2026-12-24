@@ -1,10 +1,11 @@
 ---
 # sonic-pi-jjyv
 title: 'LOW src-runner #48: src/source-runner/main.ts:604, 620, 646; 614, 626 — Evidence: reportDaemonRetired() is called both'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `reportDaemonRetired()` is called both inside `shutdownManagedDaemon` 
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

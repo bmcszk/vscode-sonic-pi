@@ -1,10 +1,11 @@
 ---
 # sonic-pi-am4c
 title: 'P2 lsp-aux #15: `src/lsp/shared-client.ts:67` — Dead branch: classifyCapability (:51-56) never returns ''unavailable:no'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:53Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Dead branch: `classifyCapability` (`:51-56`) never returns `'unavailable:no-bina
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

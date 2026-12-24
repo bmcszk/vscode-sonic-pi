@@ -1,10 +1,11 @@
 ---
 # sonic-pi-e8ou
 title: 'LOW src-runner #46: src/source-runner/run-cells.ts:28-32 — Evidence: WholeFileBlock.line is populated by wholeFileBloc'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `WholeFileBlock.line` is populated by `wholeFileBlocks`/`settingsOnlyB
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

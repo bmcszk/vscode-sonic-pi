@@ -1,10 +1,11 @@
 ---
 # sonic-pi-hu8j
 title: 'LOW src-runner #42: src/source-runner/main.ts:560 — Evidence: resolve() // Assume stuff is ok instantly.... — vague na'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `resolve() // Assume stuff is ok instantly....` — vague narration re
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

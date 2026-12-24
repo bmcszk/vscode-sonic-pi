@@ -1,10 +1,11 @@
 ---
 # sonic-pi-49oa
 title: 'LOW/MEDIUM src-runner #39: src/source-runner/senders.ts:9-16, 30-31 — Evidence: the doc block // Helper to force a flo'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: the doc block `// Helper to force a float OSC type tag ('f') ... We bu
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

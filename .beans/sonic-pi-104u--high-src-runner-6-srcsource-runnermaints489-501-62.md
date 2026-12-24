@@ -1,10 +1,11 @@
 ---
 # sonic-pi-104u
 title: 'HIGH src-runner #6: src/source-runner/main.ts:489-501, 625-636, 719-720 — Evidence: daemonDied clears only liveJobs/pe'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:07Z
-updated_at: 2026-12-21T22:31:07Z
+updated_at: 2026-12-24T02:28:49Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `daemonDied` clears only `liveJobs`/`pendingRunCells`/queue, `reportDa
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

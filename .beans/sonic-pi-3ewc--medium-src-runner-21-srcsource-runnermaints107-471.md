@@ -1,10 +1,11 @@
 ---
 # sonic-pi-3ewc
 title: 'MEDIUM src-runner #21: src/source-runner/main.ts:107, 471-479 — Evidence: daemonSender.onError(() => { this.keepAliveF'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:08Z
-updated_at: 2026-12-21T22:31:08Z
+updated_at: 2026-12-24T02:28:52Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `daemonSender.onError(() => { this.keepAliveFailures++` with `this.kee
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

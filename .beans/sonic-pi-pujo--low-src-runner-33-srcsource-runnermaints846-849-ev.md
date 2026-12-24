@@ -1,10 +1,11 @@
 ---
 # sonic-pi-pujo
 title: 'LOW src-runner #33: src/source-runner/main.ts:846-849 — Evidence: const endPos = editor.document.positionAt(editor.doc'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `const endPos = editor.document.positionAt(editor.document.getText().l
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

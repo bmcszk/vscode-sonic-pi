@@ -1,10 +1,11 @@
 ---
 # sonic-pi-z654
 title: 'P2 ui-files #11: `src/flash-docks.ts:26-32` — pendingRun is a single slot: two file runs sent back-to-back before the '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:11Z
-updated_at: 2026-12-21T22:31:11Z
+updated_at: 2026-12-24T02:28:56Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ parent: sonic-pi-p1fk
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

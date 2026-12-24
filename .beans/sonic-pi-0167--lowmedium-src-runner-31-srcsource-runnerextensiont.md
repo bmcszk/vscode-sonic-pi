@@ -1,10 +1,11 @@
 ---
 # sonic-pi-0167
 title: 'LOW/MEDIUM src-runner #31: src/source-runner/extension.ts:370, 835-848 — Evidence: let isRecording = false is module s'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `let isRecording = false` is module state toggled by the command and n
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

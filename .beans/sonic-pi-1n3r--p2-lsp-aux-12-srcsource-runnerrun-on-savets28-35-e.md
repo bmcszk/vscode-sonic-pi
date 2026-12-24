@@ -1,10 +1,11 @@
 ---
 # sonic-pi-1n3r
 title: 'P2 lsp-aux #12: `src/source-runner/run-on-save.ts:28-35` + `extension.ts:770` — shouldAutoRunOnSave is named like the '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:53Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ parent: sonic-pi-p1fk
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

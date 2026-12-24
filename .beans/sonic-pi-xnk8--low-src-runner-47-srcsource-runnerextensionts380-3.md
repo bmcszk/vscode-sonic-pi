@@ -1,10 +1,11 @@
 ---
 # sonic-pi-xnk8
 title: 'LOW src-runner #47: src/source-runner/extension.ts:380-396 — Evidence: runFileCode reimplements whole-file block split'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:51Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `runFileCode` reimplements whole-file block splitting (`cellBlocksOf`,
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

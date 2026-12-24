@@ -1,10 +1,11 @@
 ---
 # sonic-pi-80jo
 title: 'MEDIUM src-runner #29: src/attach.ts:155-164 — Evidence: if (bootLog.includes(\"spider-listen-to-gui" => ${ports.sendT'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:53Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `if (bootLog.includes(\`"spider-listen-to-gui" => ${ports.sendToServer
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

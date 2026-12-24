@@ -1,10 +1,11 @@
 ---
 # sonic-pi-otm6
 title: 'LOW src-runner #37: src/source-runner/extension.ts:855-856 — Evidence: // Beautify: send the active Sonic Pi document '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `// Beautify: send the active Sonic Pi document to the daemon's /buffe
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

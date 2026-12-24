@@ -1,10 +1,11 @@
 ---
 # sonic-pi-tlap
 title: 'MEDIUM src-runner #24: src/source-runner/main.ts:645-646, 699; src/source-runner/oscsender.ts:86-90 — Evidence: sender'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:09Z
-updated_at: 2026-12-21T22:31:09Z
+updated_at: 2026-12-24T02:28:52Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: `senders.exitGracefully(...)` followed immediately by `reportDaemonRet
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

@@ -1,10 +1,11 @@
 ---
 # sonic-pi-1ej4
 title: 'P2 test-suites #3.2: `per-block-split.test.js:47-63` and `run-replaces.test.js:19-35` stub `child_process.spawn` with '
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:14Z
-updated_at: 2026-12-21T22:31:14Z
+updated_at: 2026-12-24T02:28:55Z
 parent: sonic-pi-p1fk
 ---
 
@@ -27,3 +28,5 @@ Fix: replace `booted()` with the `graceful-exit` stand-in (`spawnedServers` + re
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev

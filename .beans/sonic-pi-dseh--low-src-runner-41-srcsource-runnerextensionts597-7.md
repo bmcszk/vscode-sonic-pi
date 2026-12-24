@@ -1,10 +1,11 @@
 ---
 # sonic-pi-dseh
 title: 'LOW src-runner #41: src/source-runner/extension.ts:597, 775-776 — Evidence: line 597 // Cue Inspector: TreeView over t'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:10Z
-updated_at: 2026-12-21T22:31:10Z
+updated_at: 2026-12-24T02:28:50Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Evidence: line 597 `// Cue Inspector: TreeView over the cue store` repeats line 
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 0.5h human dev

@@ -1,10 +1,11 @@
 ---
 # sonic-pi-1dg3
 title: 'P2 lsp-aux #13: `src/lsp/client.ts:184,205-206,216,259` — Instance fields (capabilityWarningLogged, pendingReplies, ne'
-status: draft
+status: todo
 type: task
+priority: normal
 created_at: 2026-12-21T22:31:13Z
-updated_at: 2026-12-21T22:31:13Z
+updated_at: 2026-12-24T02:28:53Z
 parent: sonic-pi-p1fk
 ---
 
@@ -24,3 +25,5 @@ Instance fields (`capabilityWarningLogged`, `pendingReplies`, `nextRequestId`, `
 
 - /home/blaze/.pi/agent/skills/coding-rules/SKILL.md
 - /home/blaze/.agents/skills/ponytail/SKILL.md
+
+Estimate: 1.5h human dev
