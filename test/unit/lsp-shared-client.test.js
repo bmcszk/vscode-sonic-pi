@@ -264,6 +264,44 @@ const tests = {
 		)
 	},
 
+	async 'a post-ready crash that exhausts respawns moves the capability out of ready'() {
+		const {
+			ensureLspClient,
+			getLspCapabilityStatus,
+			onLspClientReady,
+		} = require('../../out/lsp/shared-client.js')
+
+		// given: a client that reached ready through the shared boot
+		const ready = []
+		onLspClientReady((client) => ready.push(client))
+		const client = makeFakeClient({ state: 'starting', stayStarting: true })
+		let signalReady
+		ensureLspClient(makeContext(), {
+			createClient: (onReady) => {
+				signalReady = onReady
+				return client
+			},
+		})
+		openHandlers[0](makeDocument('/tmp/post-ready.pi'))
+		await new Promise((resolve) => setTimeout(resolve, 10))
+		client.state = 'ready'
+		signalReady()
+		assert.strictEqual(getLspCapabilityStatus(), 'ready')
+		assert.strictEqual(ready.length, 1)
+
+		// when: the server crashes after ready and the respawn budget runs out
+		client.state = 'degraded'
+		client.resolveDisposed()
+		await client.disposed
+
+		// then: the capability stops reporting ready
+		assert.strictEqual(getLspCapabilityStatus(), 'degraded:respawn-exhausted')
+		assert.ok(
+			outputLines.some((line) => line.includes('capability: degraded:respawn-exhausted')),
+			'transition logged: ' + JSON.stringify(outputLines),
+		)
+	},
+
 	async 'ready client flips status from starting to ready and fires the ready listener'() {
 		const {
 			ensureLspClient,

@@ -67,9 +67,6 @@ const settleCapability = (client: LspClient): void => {
 		if (settledClient === client && settledReadySpawn === client.spawnCount) return
 		settledClient = client
 		settledReadySpawn = client.spawnCount
-	} else {
-		if (settledClient === client) return
-		settledClient = client
 	}
 	logTransition(next)
 	if (next === 'unavailable:no-binary') showUnavailableHint(NO_BINARY_HINT)
