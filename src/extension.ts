@@ -176,6 +176,7 @@ export function activate(context: vscode.ExtensionContext) {
 	// activation gate (see the mixer guard in the runner's activate).
 	const codeLensProvider = new SonicPiCodeLensProvider(liveRunsForTest)
 	context.subscriptions.push(
+		codeLensProvider,
 		onRunStarted(() => codeLensProvider.lensesChangedByRuns()),
 		onRunEnded(() => codeLensProvider.lensesChangedByRuns()),
 		// The playing block's stop carries the job id its lens saw start, so the click kills
