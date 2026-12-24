@@ -41,14 +41,18 @@ const makeServerScript = (opts = {}) => {
 		`const CAPTURE_RAW = ${opts.captureRaw ? 'true' : 'false'}`,
 		`const EXIT_AFTER_INIT = ${JSON.stringify(opts.exitAfterInit || null)}`,
 		`const EXIT_AFTER_INIT_DELAY_MS = ${opts.exitAfterInitDelayMs || 5}`,
+		`const EXIT_FIRST_SPAWN_ONLY = ${opts.exitFirstSpawnOnly ? 'true' : 'false'}`,
 		`const IGNORE_SIGTERM = ${opts.ignoreSigterm ? 'true' : 'false'}`,
 		`const BUNDLER_MISSING = ${opts.bundlerMissing ? 'true' : 'false'}`,
 		`const MALFORMED_FRAME = ${opts.malformedFrame ? 'true' : 'false'}`,
+		`const PARTIAL_FRAME = ${opts.partialFrame ? 'true' : 'false'}`,
 		`const OUT_OF_ORDER = ${opts.outOfOrder ? 'true' : 'false'}`,
 		`const SILENT_SLOW = ${opts.silentSlow ? 'true' : 'false'}`,
 		`const SILENT_INITIALIZE = ${opts.silentInitialize ? 'true' : 'false'}`,
 		`const CAPABILITIES = ${JSON.stringify(capabilities)}`,
 		`const FS = require('fs')`,
+		'const FIRST_SPAWN = !FS.existsSync(`${MARKER_DIR}/spawned.flag`)',
+		'if (FIRST_SPAWN) FS.writeFileSync(`${MARKER_DIR}/spawned.flag`, "1")',
 		'const marker = (name, data) => {',
 		'  const tmp = `${MARKER_DIR}/${name}.tmp`',
 		'  FS.writeFileSync(tmp, JSON.stringify(data))',
@@ -72,7 +76,11 @@ const makeServerScript = (opts = {}) => {
 		'      process.stdout.write("Content-Length: " + Buffer.byteLength(truncated) + "\\r\\n\\r\\n" + truncated)',
 		'      marker("malformed-sent", {})',
 		'    }',
-		'    if (EXIT_AFTER_INIT) setTimeout(() => process.exit(EXIT_AFTER_INIT), EXIT_AFTER_INIT_DELAY_MS)',
+		'    if (PARTIAL_FRAME && FIRST_SPAWN) {',
+		'      process.stdout.write("Content-Length: 100\\r\\n\\r\\n{\\"id\\":1,\\"method\\":\\"")',
+		'      marker("partial-sent", {})',
+		'    }',
+		'    if (EXIT_AFTER_INIT && (!EXIT_FIRST_SPAWN_ONLY || FIRST_SPAWN)) setTimeout(() => process.exit(EXIT_AFTER_INIT), EXIT_AFTER_INIT_DELAY_MS)',
 		'  } else if (msg.method === "workspace/symbol") {',
 		'    send({ id: msg.id, result: { ok: true } })',
 		'  } else if (msg.method === "test/first") {',
@@ -248,7 +256,7 @@ const tests = {
 	},
 
 	async 'crashing server respawns with backoff up to 3 attempts then goes degraded'() {
-		const { script, markerDir } = makeServerScript({ exitAfterInit: 1, exitAfterInitDelayMs: 10 })
+		const { script } = makeServerScript({ exitAfterInit: 1, exitAfterInitDelayMs: 10 })
 		const workspace = fs.mkdtempSync(path.join(tmpRoot, 'respawn-'))
 		const spawnTimes = []
 		const client = new LspClient({
@@ -288,7 +296,7 @@ const tests = {
 	},
 
 	async 'bundler-missing crash goes straight to degraded without respawn and never installs'() {
-		const { script, markerDir } = makeServerScript({ bundlerMissing: true })
+		const { script } = makeServerScript({ bundlerMissing: true })
 		const workspace = fs.mkdtempSync(path.join(tmpRoot, 'bundler-'))
 		const client = new LspClient({
 			serverPath: script,
@@ -511,6 +519,36 @@ const tests = {
 		await waitFor(() => client.state === 'degraded', 'degraded after spawn errors')
 		assert.strictEqual(spawnAttempts, 2, 'initial spawn + one respawn through exit cleanup')
 		assert.strictEqual(client.serverPid, undefined, 'failed server cleared from state')
+	},
+
+	async 'a half-received frame from a dying server does not wedge the respawned handshake'() {
+		const { script, markerDir } = makeServerScript({
+			partialFrame: true,
+			exitAfterInit: 1,
+			exitFirstSpawnOnly: true,
+			exitAfterInitDelayMs: 20,
+		})
+		const workspace = fs.mkdtempSync(path.join(tmpRoot, 'stale-frame-'))
+		const client = new LspClient({
+			serverPath: script,
+			workspaceFolderUri: workspace,
+			respawnBackoffMs: 10,
+			maxRespawns: 2,
+		})
+		await client.start()
+		await waitFor(() => readMarker(markerDir, 'partial-sent'), 'partial frame sent')
+
+		// when: the dying process leaves half a frame and a fresh server starts
+		await waitFor(
+			() => client.spawnCount === 2 && client.state === 'ready',
+			'respawned server ready',
+			2000,
+		)
+
+		// then: the new server's handshake reply parsed from a clean buffer
+		const result = await client.request('workspace/symbol', {})
+		assert.deepStrictEqual(result, { ok: true }, 'respawned server answers requests')
+		await client.dispose()
 	},
 
 	async 'a first-spawn handshake timeout degrades and kills the live server'() {

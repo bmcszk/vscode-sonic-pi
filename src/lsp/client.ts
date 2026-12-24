@@ -134,6 +134,7 @@ export class LspClient {
 		if (this.stopRequested) return
 		this.spawnCount++
 		this.lastStderr = ''
+		this.stdoutBuffer = Buffer.alloc(0)
 		this.options.onSpawn?.()
 		let server: ChildProcess
 		try {
@@ -149,7 +150,9 @@ export class LspClient {
 			this.serverPid = server.pid
 			server.on('close', () => this.onServerExit(server))
 			server.on('error', () => this.onServerExit(server))
-			server.stdout?.on('data', (chunk) => this.onServerStdout(chunk))
+			server.stdout?.on('data', (chunk) => {
+				if (this.server === server) this.onServerStdout(chunk)
+			})
 			server.stderr?.on('data', (chunk) => {
 				this.lastStderr += chunk
 			})
