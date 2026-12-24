@@ -14,6 +14,7 @@ export class CueStore {
 	private buffer: Cue[] = []
 	private filterText: string | undefined
 	private paused = false
+	onChanged: () => void = () => {}
 
 	add(cue: Cue): void {
 		// Pausing deliberately DROPS incoming events instead of queueing them: the
@@ -25,6 +26,7 @@ export class CueStore {
 		if (this.buffer.length > CUE_STORE_CAPACITY) {
 			this.buffer.shift()
 		}
+		this.onChanged()
 	}
 
 	// Newest first, filtered by the current address substring if one is set.
@@ -39,6 +41,7 @@ export class CueStore {
 	// Case-insensitive address substring; undefined or empty clears the filter.
 	setFilter(substring: string | undefined): void {
 		this.filterText = substring ? substring : undefined
+		this.onChanged()
 	}
 
 	getFilter(): string | undefined {
@@ -47,10 +50,12 @@ export class CueStore {
 
 	pause(): void {
 		this.paused = true
+		this.onChanged()
 	}
 
 	resume(): void {
 		this.paused = false
+		this.onChanged()
 	}
 
 	isPaused(): boolean {
@@ -59,5 +64,6 @@ export class CueStore {
 
 	clear(): void {
 		this.buffer = []
+		this.onChanged()
 	}
 }
