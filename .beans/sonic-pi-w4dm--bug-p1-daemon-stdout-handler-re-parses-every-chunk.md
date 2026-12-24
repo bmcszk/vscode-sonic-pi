@@ -5,7 +5,7 @@ status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T22:19:06Z
-updated_at: 2026-12-24T01:01:07Z
+updated_at: 2026-12-24T01:14:20Z
 parent: sonic-pi-on6u
 ---
 
@@ -23,3 +23,10 @@ Check settled.value first (log-and-return), and parse line-buffered (split chunk
 [ ] npm test green
 
 Estimate: 2h human dev
+
+## Proof of Work
+
+- RED (worker, 2026-12-24T01:07:42Z): daemon-start-guard "daemon port must stay on the boot value" 49990 !== 38880 and split-chunk buffering 10 !== 38880 (2 of 7 failed).
+- Fix (937396e, parent-reviewed diff + gates re-run): settled.value checked before parsing (later chunks log-and-return); chunks split on newline with the partial tail carried between chunks; boot parse semantics preserved.
+- Parent verification on 937396e: unit battery 63/63, lint 0, tsc clean, format clean; main.ts 994 <= 1000.
+- Residual: none - the guard is permanent; re-parse of post-boot chunks cannot recur.

@@ -5,7 +5,7 @@ status: in-progress
 type: bug
 priority: high
 created_at: 2026-12-21T22:19:06Z
-updated_at: 2026-12-24T01:01:07Z
+updated_at: 2026-12-24T01:14:20Z
 parent: sonic-pi-on6u
 ---
 
@@ -24,3 +24,10 @@ Watch 'vscode-sonic-pi'; fix the openSettings command id if stale; invoke update
 [ ] npm test green
 
 Estimate: 1h human dev
+
+## Proof of Work
+
+- RED (worker, 2026-12-24T01:07:42Z): watcher call count 0 !== 1; boot apply 0 !== 1; stale sonicpieditor.launchSonicPiServerCustomExtension key vs the contributed vscode-sonic-pi.launchSonicPiServerCustomExtension.
+- Fix (fd96f22, parent-reviewed diff + gates re-run): the watcher watches "vscode-sonic-pi"; the hint opens the contributed setting key; updateMixerSettings() runs once after the boot receiver setup, so stored invertStereo/forceMono reach the daemon.
+- Parent verification on fd96f22: unit battery 63/63, lint 0, tsc clean, format clean.
+- Residual: none.
