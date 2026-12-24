@@ -301,6 +301,32 @@ const tests = {
 		assert.ok(runs[0].args[2].includes('live_loop :b'), 'the cell key carries the selected block')
 	},
 
+	async 'non-empty selection sends its fragment once at its document-absolute offset and flashes once'() {
+		// given
+		settings.runFileWhenRunSelectedIsEmpty = 'always'
+		settings.safeMode = false
+		activateRunner()
+		const handler = runner.getCommandHandlers()['vscode-sonic-pi.runselected']
+		const lines = TWO_BLOCKS.split('\n')
+		const blockBLine = lines.indexOf('live_loop :b do')
+		const fragment = lines.slice(blockBLine).join('\n')
+
+		// when
+		handler(editorWithSelection(TWO_BLOCKS, blockBLine, lines.length - 1))
+		await flush()
+
+		// then
+		const runs = addresses('/run-code')
+		assert.strictEqual(runs.length, 1, 'the selection sends exactly one /run-code')
+		const sentLines = runs[0].args[1].split('\n')
+		assert.deepStrictEqual(
+			sentLines.slice(blockBLine),
+			fragment.split('\n'),
+			'the selected fragment rides at its document-absolute offset',
+		)
+		assert.strictEqual(flashPaintCount, 1, 'the selection flashes once')
+	},
+
 	async 'empty selection answering Yes, once runs the file once and flashes once'() {
 		// given
 		settings.runFileWhenRunSelectedIsEmpty = undefined
